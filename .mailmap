@@ -1,0 +1,21 @@
+# Commit identity map for HyperDrop.
+# Same person, several commit addresses / display names over the project history.
+# This only changes how git and GitHub render the existing history; commits are untouched.
+
+# C1-000 (project author)
+C1-000 <106125223+C1-000@users.noreply.github.com> <Cythen01@outlook.com>
+C1-000 <106125223+C1-000@users.noreply.github.com> <3337142990@qq.com>
+C1-000 <106125223+C1-000@users.noreply.github.com> <C1-000@users.noreply.github.com>
+C1-000 <106125223+C1-000@users.noreply.github.com> Cythen <106125223+C1-000@users.noreply.github.com>
+C1-000 <106125223+C1-000@users.noreply.github.com> C1_000 <Cythen01@outlook.com>
+C1-000 <106125223+C1-000@users.noreply.github.com> C1_000 <3337142990@qq.com>
+
+# Nanawwa (dual-protocol refactor)
+Nanawwa <57826838+Nanawwa@users.noreply.github.com> <Nanawwa@users.noreply.github.com>
+Nanawwa <57826838+Nanawwa@users.noreply.github.com> <>
+Nanawwa <57826838+Nanawwa@users.noreply.github.com> Closure <57826838+Nanawwa@users.noreply.github.com>
+Nanawwa <57826838+Nanawwa@users.noreply.github.com> Nanawwa <>
+
+# lingbai-rong (PuddingPods foundation)
+lingbai-rong <202121811+lingbai-rong@users.noreply.github.com> 灵白 <lingbai.mo@proton.me>
+lingbai-rong <202121811+lingbai-rong@users.noreply.github.com> 灵白 <202121811+lingbai-rong@users.noreply.github.com>
