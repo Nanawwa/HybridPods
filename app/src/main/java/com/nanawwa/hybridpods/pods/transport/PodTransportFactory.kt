@@ -37,6 +37,8 @@ internal object PodTransportFactory {
         device: BluetoothDevice,
         declared: List<PodTransport>,
         sppUuid: UUID = UUID.fromString(GaiaTransport.SPP_UUID),
+        // MOONDROP buds answer the insecure socket first, OPPO buds the secure one.
+        secureFirst: Boolean = false,
     ): List<Candidate> {
         val ordered = declared.ifEmpty { listOf(PodTransport.RFCOMM_GAIA) }
         val list = ordered.map { transport ->
@@ -44,7 +46,7 @@ internal object PodTransportFactory {
                 PodTransport.RFCOMM_GAIA -> Candidate(
                     PodTransport.RFCOMM_GAIA,
                     "RFCOMM",
-                ) { RfcommTransportLink(device, sppUuid) }
+                ) { RfcommTransportLink(device, sppUuid, secureFirst) }
 
                 PodTransport.BLE_GAIA -> Candidate(
                     PodTransport.BLE_GAIA,
@@ -61,7 +63,7 @@ internal object PodTransportFactory {
         }
         if (ordered.none { it == PodTransport.RFCOMM_GAIA }) {
             return list + Candidate(PodTransport.RFCOMM_GAIA, "RFCOMM(fallback)") {
-                RfcommTransportLink(device, sppUuid)
+                RfcommTransportLink(device, sppUuid, secureFirst)
             }
         }
         return list

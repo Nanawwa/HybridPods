@@ -43,10 +43,6 @@ import com.nanawwa.hybridpods.device.protocol.QtilFeature
 import com.nanawwa.hybridpods.device.protocol.RuntimeAncCommandTable
 import com.nanawwa.hybridpods.pods.gaia.GaiaHandshake
 import com.nanawwa.hybridpods.pods.gaia.GaiaHandshakeRunner
-import com.nanawwa.hybridpods.pods.oppo.OppoCommandTable
-import com.nanawwa.hybridpods.pods.oppo.OppoPacketFramer
-import com.nanawwa.hybridpods.pods.oppo.OppoReport
-import com.nanawwa.hybridpods.pods.oppo.OppoReportParser
 import com.nanawwa.hybridpods.pods.transport.PodTransportFactory
 import com.nanawwa.hybridpods.pods.transport.PodTransportLink
 import com.nanawwa.hybridpods.utils.MediaControl
@@ -83,9 +79,6 @@ private const val QUICK_RECONNECT_ATTEMPTS = 2
 // silent, the level query goes out with the model table's default battery ids instead.
 private const val BATTERY_IDS_WAIT_MS = 2_000L
 private const val DEFAULT_GAIN_LEVEL = 1 // medium (UI low/medium/high = 0/1/2)
-// OPPO firmware drops commands that arrive back-to-back; the official client spaces its
-// opening burst out, and so does the OPOv1 sequence below.
-private const val OPPO_COMMAND_SPACING_MS = 60L
 // The highest band index the verified EDGE 2 model exposes (bands 0..4, five in total).
 private const val DEFAULT_PEQ_END = 4
 // The firmware is unresponsive for a moment after a PEQ write; reading back too early
@@ -207,6 +200,8 @@ class DeviceSession {
         val transparencyVocalEnhancement: Boolean,
         val address: String?,
         val deviceName: String?,
+        /** Six-digit OPPO product id once the bud reported it; null for MOONDROP buds. */
+        val productId: String? = null,
         val connected: Boolean,
         val connecting: Boolean,
         val reconnectPending: Boolean,
@@ -219,8 +214,13 @@ class DeviceSession {
     private val reconnectAttempts = AtomicInteger(0)
     private var reconnectPending = false
     private val decoder = GaiaTransport.StreamDecoder()
-    /** OPPO-side framer; only fed when the active profile's vendor is [PodVendor.OPPO]. */
-    private val oppoFramer = OppoPacketFramer()
+    /**
+     * The OPPO engine this shell forwards to. Everything specific to OPOv1 (its own socket,
+     * reader loop, parsers, product-id lookup, calibration) lives in there; this class keeps
+     * the one public surface the hooks and UI already know, and only adds the MOONDROP-only
+     * behaviour (GAIA handshake, capability gating, official-app yield) around it.
+     */
+    private var oppoSession: OppoSession? = null
 
     /**
      * Vendor of the session's current earbud. Set on connect from the profile and read by
@@ -396,6 +396,12 @@ class DeviceSession {
     }
 
     fun handleUIEvent(intent: Intent) {
+        // An OPPO connection owns no GAIA state, so the yield gate below does not apply to
+        // it: hand the whole event to the OPPO engine before any MOONDROP-only handling.
+        oppoSession?.let { session ->
+            session.handleUIEvent(intent)
+            return
+        }
         if (yielded && YIELD_BLOCKED_ACTIONS.contains(intent.action ?: "")) {
             Log.d(TAG, "dropped UI event while yielded: ${intent.action}")
             return
@@ -571,6 +577,7 @@ class DeviceSession {
     }
 
     fun currentStatusSnapshot(): StatusSnapshot {
+        oppoSession?.let { return it.currentStatusSnapshot() }
         return StatusSnapshot(
             battery = if (::currentBatteryParams.isInitialized) currentBatteryParams else null,
             anc = currentAnc,
@@ -636,6 +643,10 @@ class DeviceSession {
 
 
     fun miuiRefreshPayload(battery: BatteryParams?, anc: Int, transparencyVocalEnhancement: Boolean = false): String {
+        // The MOONDROP table below was drawn up for PUDDING's three modes; OPPO buds report
+        // the smart / light / medium / deep tiers, whose HyperOS level codes sit at different
+        // values, so their own mapping is used.
+        oppoSession?.let { return it.miuiRefreshPayload(battery, anc, transparencyVocalEnhancement) }
         val values = MutableList(16) { "" }
         values[0] = miuiBatteryValue(battery?.left)
         values[1] = miuiBatteryValue(battery?.right)
@@ -804,8 +815,10 @@ class DeviceSession {
     }
 
     /** True while this session holds [device] as its earbud, connected or reconnecting. */
-    fun isTracking(device: BluetoothDevice): Boolean =
-        isConnected && ::mDevice.isInitialized && mDevice.address.equals(device.address, ignoreCase = true)
+    fun isTracking(device: BluetoothDevice): Boolean {
+        oppoSession?.let { if (it.isTrackingPod(device)) return true }
+        return isConnected && ::mDevice.isInitialized && mDevice.address.equals(device.address, ignoreCase = true)
+    }
 
     /** True while this session is bound to an earbud at all (connected or waiting to reconnect). */
     fun hasActiveSession(): Boolean = isConnected && ::mDevice.isInitialized
@@ -843,7 +856,8 @@ class DeviceSession {
         // The wire protocol is chosen once per connection from the profile, never sniffed:
         // a GAIA frame and an OPOv1 frame can both start with a plausible header.
         vendor = profile.vendor
-        oppoFramer.reset()
+        oppoSession?.disconnectedPod(context, device)
+        oppoSession = null
         decoder.reset()
         val localTransport = when (device.type) {
             android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE -> "LOW_ENERGY"
@@ -858,6 +872,15 @@ class DeviceSession {
                 "model=${profile.id} vendor=${profile.vendor} verified=${profile.verified} " +
                 "declaredTransports=${profile.transports.joinToString(",") { it.name }}",
         )
+
+        if (vendor == PodVendor.OPPO) {
+            // OPPO buds speak OPOv1 and have nothing in common with the GAIA path below: no
+            // opening handshake, no feature snapshot, no yield. Hand the whole connection to
+            // the OPPO engine, which registers its own receiver and drives its own socket.
+            val session = OppoSession().also { oppoSession = it }
+            session.connectPod(context, device, prefs, appRequested)
+            return
+        }
 
         if (!receiverRegistered) {
             context.registerReceiver(broadcastReceiver, IntentFilter().apply {
@@ -1114,15 +1137,9 @@ class DeviceSession {
                 // Every connection negotiates again and reads the feature list afresh
                 // (official: VendorHandler.start -> fetchFeatures on each connect).
                 batteryIds = null
-                if (vendor == PodVendor.OPPO) {
-                    // OPOv1 has no feature negotiation: the bud is ready as soon as the
-                    // socket is up, so the opening burst is a fixed query set.
-                    runOppoOpeningSequence()
-                } else {
-                    val inbox = Channel<GaiaPacket>(Channel.UNLIMITED)
-                    handshakeInbox = inbox
-                    runOpeningSequence(inbox)
-                }
+                val inbox = Channel<GaiaPacket>(Channel.UNLIMITED)
+                handshakeInbox = inbox
+                runOpeningSequence(inbox)
             } catch (e: IOException) {
                 Log.e(TAG, "RFCOMM connect failed", e)
                 changeUIConnectionState("error")
@@ -1276,11 +1293,9 @@ class DeviceSession {
                         RfcommLog.d(mContext, "${source.label}/RX") {
                             chunk.toHexString(HexFormat.UpperCase)
                         }
-                        if (vendor == PodVendor.OPPO) {
-                            oppoFramer.append(chunk).forEach(::handleOppoPacket)
-                        } else {
-                            decoder.feed(chunk).forEach(::handleGaiaPayload)
-                        }
+                        // This reader only ever sees GAIA traffic: an OPPO connection is handed
+                        // to OppoSession in connectPod and never opens a link here.
+                        decoder.feed(chunk).forEach(::handleGaiaPayload)
                     } else if (bytesRead == -1) {
                         Log.d(TAG, "${source.label} stream ended")
                         RfcommLog.w(mContext, TAG, "stream ended")
@@ -1298,107 +1313,6 @@ class DeviceSession {
         }
     }
 
-    @OptIn(ExperimentalStdlibApi::class)
-    /**
-     * Applies one decoded OPOv1 packet to the shared session state.
-     *
-     * The OPPO side has no feature negotiation and no per-model command table: the bud
-     * answers a fixed query set, and every answer updates the same fields the GAIA path
-     * writes. That is why the UI, the island and the system integration need no vendor
-     * branch — only this function does.
-     */
-    private fun handleOppoPacket(packet: ByteArray) {
-        RfcommLog.d(mContext, "OPPO/FRAME") { packet.toHexString(HexFormat.UpperCase) }
-        when (val report = OppoReportParser.parse(packet)) {
-            is OppoReport.Battery -> {
-                // A reply that omits a component must not zero it: the bud reports each
-                // cell independently and the case is often missing while the buds are worn.
-                val current = if (::currentBatteryParams.isInitialized) {
-                    currentBatteryParams
-                } else {
-                    BatteryParams()
-                }
-                currentBatteryParams = BatteryParams(
-                    left = report.left?.toPodParams() ?: current.left,
-                    right = report.right?.toPodParams() ?: current.right,
-                    case = report.case?.toPodParams() ?: current.case,
-                )
-                changeUIBatteryStatus(currentBatteryParams)
-            }
-
-            is OppoReport.Anc -> {
-                val uiStatus = report.mode.toUiStatus()
-                currentAnc = uiStatus
-                changeUIAncStatus(uiStatus)
-            }
-
-            is OppoReport.ProductId -> {
-                RfcommLog.i(mContext, TAG) { "OPPO product id=${report.value}" }
-            }
-
-            is OppoReport.SpatialAudio -> {
-                currentSpatialAudioMode = report.mode
-            }
-
-            is OppoReport.Feature -> {
-                when (report.featureId) {
-                    OppoCommandTable.FEATURE_GAME_MODE_MAIN -> {
-                        // Game mode is OPPO-only; the shared UI reads it through the same
-                        // broadcast the MOONDROP side uses for its low-latency switch.
-                        sendExternalPodsStatusBroadcast(
-                            OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED,
-                        ) {
-                            putExtra("enabled", report.enabled)
-                        }
-                    }
-                    OppoCommandTable.FEATURE_HI_RES -> {
-                        sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED) {
-                            putExtra("enabled", report.enabled)
-                        }
-                    }
-                    OppoCommandTable.FEATURE_DUAL_CONNECTION -> {
-                        sendExternalPodsStatusBroadcast(
-                            OppoPodsAction.ACTION_DUAL_CONNECTION_CHANGED,
-                        ) {
-                            putExtra("enabled", report.enabled)
-                        }
-                    }
-                }
-            }
-
-            is OppoReport.Ignored -> {
-                Log.v(TAG, "OPPO frame ignored cmd=0x%04X".format(report.command))
-            }
-            null -> Log.v(TAG, "OPPO frame unparsed")
-        }
-    }
-
-    /**
-     * OPPO's opening burst: a fixed query set, no negotiation.
-     *
-     * Order matters only in that the batch query is sent first — it is what wakes a bud
-     * that went to sleep in the case. The small spacing mirrors the official client, whose
-     * firmware drops commands that arrive back-to-back.
-     */
-    private suspend fun runOppoOpeningSequence() {
-        delay(OPPO_COMMAND_SPACING_MS)
-        sendPacketSafe(OppoCommandTable.queryProductId)
-        delay(OPPO_COMMAND_SPACING_MS)
-        sendPacketSafe(OppoCommandTable.queryStatus)
-        delay(OPPO_COMMAND_SPACING_MS)
-        sendPacketSafe(OppoCommandTable.queryBattery)
-        delay(OPPO_COMMAND_SPACING_MS)
-        sendPacketSafe(OppoCommandTable.queryAnc)
-        delay(OPPO_COMMAND_SPACING_MS)
-        sendPacketSafe(OppoCommandTable.queryNotificationSupport)
-    }
-
-    private fun OppoReport.Cell.toPodParams(): PodParams = PodParams(
-        battery = level,
-        isCharging = charging,
-        isConnected = true,
-        rawStatus = if (charging) 1 else 0,
-    )
 
     private fun handleGaiaPayload(payload: ByteArray) {
         describeGaiaFrame(payload)?.let { frame ->
@@ -1619,6 +1533,11 @@ class DeviceSession {
     }
 
     fun disconnectedPod(context: Context, device: BluetoothDevice) {
+        oppoSession?.let { session ->
+            oppoSession = null
+            session.disconnectedPod(context, device)
+            return
+        }
         isConnected = false
         yielded = false
         yieldWatchJob?.cancel()
@@ -1861,17 +1780,6 @@ class DeviceSession {
 
     /** Dual-connection toggle (feature 0x14), same optimistic + grace strategy. */
     fun setDualConnection(enabled: Boolean) {
-        // OPOv1 carries dual-device connection as a generic feature switch. Without this
-        // branch the call fell through to the GAIA table and put a GAIA frame on an OPPO
-        // socket, which the bud silently ignored.
-        if (vendor == PodVendor.OPPO) {
-            currentDualConnectionEnabled = enabled
-            changeUIDualConnection(enabled)
-            CoroutineScope(Dispatchers.IO).launch {
-                sendPacketSafe(OppoCommandTable.setDualConnection(enabled), "OPPO dual connection")
-            }
-            return
-        }
         val packet = commandTable().setDualConnection(enabled) ?: return
         currentDualConnectionEnabled = enabled
         dualWriteGraceUntilMs = SystemClock.elapsedRealtime() + WRITE_CONFIRM_GRACE_MS
@@ -1894,7 +1802,12 @@ class DeviceSession {
         }
     }
 
-    fun setEqPreset(presetId: Int) { Log.d(TAG, "OPPO EQ preset protocol removed; ignored=$presetId") }
+    /**
+     * Preset EQ is an OPPO concept ("大师调音"). MOONDROP buds have no preset command in their
+     * GAIA table — their tone shaping is the parametric EQ behind [queryPeq] / [writePeq] — so
+     * on this path there is nothing to send; OPPO connections are served by OppoSession.
+     */
+    fun setEqPreset(presetId: Int) { Log.d(TAG) { "preset EQ not available on GAIA; ignored=$presetId" } }
 
     // ---- Parametric EQ (Bluetrum-family models) ------------------------------------
 
@@ -2017,24 +1930,6 @@ class DeviceSession {
     private fun Int.floorMod(divisor: Int): Int = ((this % divisor) + divisor) % divisor
 
     fun setANCMode(mode: Int) {
-        // OPPO speaks OPOv1: there is no GAIA command table, so the frame is built from the
-        // OPOv1 table and the follow-up query is the OPPO ANC query, not a GAIA one.
-        if (vendor == PodVendor.OPPO) {
-            val oppoPacket = OppoCommandTable.setAnc(mode)
-                ?: OppoCommandTable.setAncCompatible(mode)
-                ?: return
-            Log.d(TAG, "OPPO set ANC: ui=$mode")
-            currentAnc = mode
-            ancWriteExpectedUi = mode
-            ancWriteGraceUntilMs = SystemClock.elapsedRealtime() + WRITE_CONFIRM_GRACE_MS
-            changeUIAncStatus(mode)
-            CoroutineScope(Dispatchers.IO).launch {
-                sendPacketSafe(oppoPacket, "OPPO anc control")
-                delay(OPPO_COMMAND_SPACING_MS * 5)
-                sendPacketSafe(OppoCommandTable.queryAnc)
-            }
-            return
-        }
         val packet = commandTable().setNoiseMode(mode) ?: return
         Log.d(TAG, "set noise mode: ui=$mode wire=${commandTable().ancUiToWire(mode)}")
         currentAnc = mode
@@ -2062,10 +1957,6 @@ class DeviceSession {
      * [BATTERY_IDS_WAIT_MS] gets the model table's default ids as before.
      */
     private suspend fun queryBatterySequence() {
-        if (vendor == PodVendor.OPPO) {
-            sendPacketSafe(OppoCommandTable.queryBattery, "OPPO battery query")
-            return
-        }
         val table = commandTable()
         val known = batteryIds
         if (known != null) {
@@ -2084,6 +1975,10 @@ class DeviceSession {
     }
 
     fun queryStatus(immediateReconnect: Boolean = true) {
+        oppoSession?.let {
+            it.queryStatus(immediateReconnect)
+            return
+        }
         if (handshakeActive) {
             // The opening sequence asks for every status itself as soon as it is done.
             Log.d(TAG, "status query skipped: opening sequence still running")
@@ -2100,15 +1995,6 @@ class DeviceSession {
      * plugins for reported features; without one everything is asked as before.
      */
     private suspend fun sendStatusQueryPackets(immediateReconnect: Boolean = true) {
-        if (vendor == PodVendor.OPPO) {
-            // OPOv1 has a fixed query set; there is no feature list to gate on.
-            sendPacketSafe(OppoCommandTable.queryStatus, "OPPO status query")
-            delay(OPPO_COMMAND_SPACING_MS)
-            sendPacketSafe(OppoCommandTable.queryBattery)
-            delay(OPPO_COMMAND_SPACING_MS)
-            sendPacketSafe(OppoCommandTable.queryAnc)
-            return
-        }
         val table = commandTable()
         val reason = if (immediateReconnect) "status query" else null
         val snapshot = DeviceRegistry.supportedFeaturesFor(deviceName())

@@ -1,12 +1,17 @@
 package com.nanawwa.hybridpods.utils
 
+import com.nanawwa.hybridpods.hook.Log
+
 /**
- * Root-backed helpers that are still in use by the app.
+ * Root-backed helpers.
  *
- * The old com.heytap.headset ("Melody") model-image scanner was an upstream leftover and
- * has been removed; only the scope-restart helper remains.
+ * HyperDrop had dropped the com.heytap.headset ("Melody") image scanner as an upstream
+ * leftover, but importing the official HeyMelody artwork is an OPPO feature HybridPods
+ * keeps, so the two root helpers that importer needs are back alongside the
+ * scope-restart helper.
  */
 object RootManager {
+    private const val TAG = "HybridPods-Root"
     private val packageNameRegex = Regex("^[A-Za-z0-9_.]+$")
 
     fun restartPackages(packages: Collection<String>): Boolean {
@@ -20,5 +25,20 @@ object RootManager {
                 .start()
             process.waitFor() == 0
         }.getOrDefault(false)
+    }
+
+    fun hasRootAccess(): Boolean {
+        return runRootText("echo yes")?.trim() == "yes"
+    }
+
+    internal fun runRootText(command: String): String? {
+        return runCatching {
+            val process = ProcessBuilder("su", "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val exitCode = process.waitFor()
+            if (exitCode == 0) output else null
+        }.onFailure { Log.e(TAG) { "root text failed command=$command" } }.getOrNull()
     }
 }

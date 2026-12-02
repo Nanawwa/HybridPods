@@ -8,15 +8,21 @@ import java.io.InputStream
 import java.util.UUID
 
 /**
- * Classic Bluetooth RFCOMM / SPP link — the transport every MOONDROP model used until now.
+ * Classic Bluetooth RFCOMM / SPP link.
  *
- * The official MOONDROP client opens an *insecure* socket
- * (`ConnectionThread.createSocket`), so that is tried first; some firmware only answers on
- * the secure channel, so a secure socket is the fallback.
+ * Which socket variant to try first is a vendor property, not a universal one:
+ * - The official MOONDROP client opens an *insecure* socket (`ConnectionThread.createSocket`),
+ *   so for MOONDROP buds that is tried first; some firmware only answers on the secure
+ *   channel, so a secure socket is the fallback.
+ * - OPPO buds are reached by the official HeyMelody client over the *secure* record; trying
+ *   insecure first only costs a failed connection on every attempt.
+ *
+ * [secureFirst] selects the order; the other variant always stays as a fallback.
  */
 internal class RfcommTransportLink(
     private val device: BluetoothDevice,
     private val uuid: UUID,
+    private val secureFirst: Boolean = false,
 ) : PodTransportLink {
 
     private var socket: BluetoothSocket? = null
@@ -29,15 +35,20 @@ internal class RfcommTransportLink(
 
     @SuppressLint("MissingPermission")
     override fun connect() {
-        val insecure = device.createInsecureRfcommSocketToServiceRecord(uuid)
+        @SuppressLint("MissingPermission")
+        fun insecure() = device.createInsecureRfcommSocketToServiceRecord(uuid)
+        @SuppressLint("MissingPermission")
+        fun secure() = device.createRfcommSocketToServiceRecord(uuid)
+
+        val (first, second) = if (secureFirst) secure() to insecure() else insecure() to secure()
         val opened = try {
-            insecure.connect()
-            insecure
-        } catch (insecureFailure: IOException) {
-            runCatching { insecure.close() }
-            // Fall through to the secure variant; the caller logs the reason via the
+            first.connect()
+            first
+        } catch (firstFailure: IOException) {
+            runCatching { first.close() }
+            // Fall through to the other variant; the caller logs the reason via the
             // exception of this attempt if both fail.
-            device.createRfcommSocketToServiceRecord(uuid).also { it.connect() }
+            second.also { it.connect() }
         }
         socket = opened
         input = opened.inputStream
