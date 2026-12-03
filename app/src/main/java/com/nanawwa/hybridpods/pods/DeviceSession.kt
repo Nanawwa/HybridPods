@@ -821,7 +821,10 @@ class DeviceSession {
     }
 
     /** True while this session is bound to an earbud at all (connected or waiting to reconnect). */
-    fun hasActiveSession(): Boolean = isConnected && ::mDevice.isInitialized
+    fun hasActiveSession(): Boolean = hasAnyActivePodSession(
+        moondropActive = isConnected && ::mDevice.isInitialized,
+        oppoActive = oppoSession?.isTrackingPod() == true,
+    )
 
     fun connectPod(context: Context, device: BluetoothDevice, prefs: SharedPreferences, appRequested: Boolean = false) {
         connectionJob?.cancel()

@@ -12,7 +12,7 @@ HybridPods 是 [HyperDrop](https://github.com/C1-000/HyperDrop)（水月雨 / MO
 [OppoPods](https://github.com/1812z/OppoPods)（OPPO / OnePlus / realme，OPOv1 协议）的融合。
 **一个 LSPosed 模块同时驱动两家耳机**，`applicationId = com.nanawwa.hybridpods`。
 
-截至 2026-12-03，代码构建通过，**211 个单测通过**，Debug APK 已安装到小米 24122RKC7C
+截至 2026-12-03，代码构建通过，**214 个单测通过**，Debug APK 已安装到小米 24122RKC7C
 （ADB 序列号 4a06a58a），并观察到 MOONDROP EDGE 2 保持系统蓝牙连接。模块详情页实机截图显示
 三种 ANC 模式、三档 ANC 子模式及 100% 电量布局。该截图只验证了可见 UI 与连接状态，
 **不证明 ANC 指令、电量来源、图片导入或 OPPO 协议已端到端工作**。
@@ -26,14 +26,14 @@ HybridPods 是 [HyperDrop](https://github.com/C1-000/HyperDrop)（水月雨 / MO
 | 项 | 值 |
 |---|---|
 | 远程 | `origin` → https://github.com/Nanawwa/HybridPods |
-| 历史 | 从融合重开，不继承任何一个前身的提交历史（12 个提交） |
+| 历史 | 融合代码保留独立提交线；截至 2026-12-03 main 共 26 个提交 |
 | 分支 | 只有 `main` 一个分支 |
 | 版本 | `3.0.0`（`versionCode = 300`） |
 | 首次推送 | 2026-12-03 |
 
-**关于 fork 关系**：`Nanawwa/HybridPods` 原先是 `1812z/OppoPods` 的 GitHub fork。GitHub 的
-fork 关系只能由 Support 解除，API 做不到；仓库内容已被完全替换，但 GitHub 仍会标注它为 fork。
-若要切断，需在网页 Settings → Danger Zone → Leave fork network，或联系 GitHub Support。
+**关于 fork 关系**：GitHub API 当前仍将 `Nanawwa/HybridPods` 标记为 fork。代码与前身的提交线已独立，
+但 GitHub 关系尚未切断。仓库设置、规则集和 CI 已规范化；脱离 fork network 的 UI 操作仍未执行，
+因为会影响 stars 与 PR 等仓库元数据，需由仓库所有者决定是否接受。
 
 **不是 HyperDrop 的 fork**，也不是 OppoPods 的 fork（内容层面）。两边的代码都以 GPL-3.0 引入，
 `README.md` 的致谢与 `AboutPage` 里都保留了署名。
@@ -145,7 +145,7 @@ app/src/main/java/com/nanawwa/hybridpods/
 ### 能信
 
 ```bash
-./gradlew testDebugUnitTest    # 211 个测试全过（2026-12-03 本机验证）
+./gradlew testDebugUnitTest    # 214 个测试全过（2026-12-03 本机验证）
 ./gradlew assembleDebug        # 构建通过，产出 app-debug.apk
 ```
 
@@ -169,6 +169,7 @@ app/src/main/java/com/nanawwa/hybridpods/
 | 项 | 状态 |
 |---|---|
 | **融合后的整体** | 已在小米真机安装并观察 EDGE 2 详情页；只确认连接及显示布局，ANC/电量/协议仍需行为级验证 |
+| OPPO 会话协调 | 修正了包装会话未计入 active-session 判断的缺陷，避免状态重协调误启新 OPPO 会话；214 项单测通过，仍待 OPPO 真机验证 |
 | OPPO 真机 | OppoPods 有实测基础，但**本仓库的 OPPO 路径没有独立验证过** |
 | GATT 传输 | 零真机验证（MOONDROP 的 BLE 路径） |
 | EDGE 2 PEQ | 有真机抓包（见 §6.2），但**融合后没重测** |
@@ -264,7 +265,7 @@ HyperDrop 有调试用的虚拟设备功能。`DevicePickerPage` 保留了显示
 #   sdk.dir=<your Android SDK path>
 
 ./gradlew assembleDebug        # 产出 app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 当前 211 个测试（以测试报告为准）
+./gradlew testDebugUnitTest    # 当前 214 个测试（以测试报告为准）
 ```
 
 - AGP 9.5.3 / Kotlin 2.4.21 / Gradle 9.6.1 / compileSdk 37 / minSdk 35

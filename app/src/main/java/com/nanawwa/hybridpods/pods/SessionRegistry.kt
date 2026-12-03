@@ -12,3 +12,7 @@ object SessionRegistry {
 
     fun current(): DeviceSession = session
 }
+
+/** A registry session is active when either vendor-specific engine still owns the pod. */
+internal fun hasAnyActivePodSession(moondropActive: Boolean, oppoActive: Boolean): Boolean =
+    moondropActive || oppoActive
