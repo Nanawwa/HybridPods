@@ -25,7 +25,7 @@ import com.nanawwa.hybridpods.hook.setObjectField
  */
 @SuppressLint("MissingPermission")
 internal class LeAudioConnectionHook : HookContext() {
-    private val tag = "OppoPods-LEAudio"
+    private val tag = "HybridPods-LEAudio"
     private val main = Handler(Looper.getMainLooper())
     private val cfg get() = ConfigManager.current().leAudio
     private var adapter: Any? = null

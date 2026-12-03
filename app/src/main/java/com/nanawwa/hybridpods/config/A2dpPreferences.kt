@@ -76,6 +76,6 @@ internal object A2dpPreferences {
         val raw = prefs.getString(KEY, null) ?: return
         runCatching {
             service.getRemotePreferences(PREFS_NAME).edit().putString(KEY, raw).apply()
-        }.onFailure { android.util.Log.w("OppoPods-A2dp", "A2DP preferences sync failed", it) }
+        }.onFailure { android.util.Log.w("HybridPods-A2dp", "A2DP preferences sync failed", it) }
     }
 }

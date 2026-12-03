@@ -16,7 +16,7 @@ import com.nanawwa.hybridpods.hook.getObjectField
 /** OPPO vendor handshake plus the HyperOS connection prerequisites from OPPOLeaConnect. */
 @SuppressLint("MissingPermission")
 class OppoLeAudioHook : HookContext() {
-    private val tag = "OppoPods-LEAudio"
+    private val tag = "HybridPods-LEAudio"
     private val handler = Handler(Looper.getMainLooper())
     private var configListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private lateinit var atString: Method

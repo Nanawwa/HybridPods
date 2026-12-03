@@ -333,7 +333,7 @@ fun MainUI(
 
     LaunchedEffect(displayTitle, displayCapabilities) {
         Log.i(
-            "OppoPods",
+            "HybridPods",
             "capability check: deviceName='$displayTitle', adaptive=${displayCapabilities.adaptiveSupported}, spatial=${displayCapabilities.spatialAudioSupported}, spatialSoundSwitch=${displayCapabilities.spatialSoundSwitchSupported}"
         )
     }

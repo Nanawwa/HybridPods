@@ -87,7 +87,7 @@ internal fun EarphoneHeroArtwork(
                         HeroAsset.Model(requireNotNull(VfxModel.parse(bytes)) { "Invalid earbud model" })
                     }
                 }.getOrElse {
-                    Log.w("OppoPods-Artwork", "Could not load earbud model", it)
+                    Log.w("HybridPods-Artwork", "Could not load earbud model", it)
                     HeroAsset.Unavailable
                 }
             }
@@ -181,7 +181,7 @@ private fun AnimatedHero(
                 }
             }.onSuccess { onReady() }
                 .onFailure {
-                    Log.w("OppoPods-Artwork", "Could not display earbud animation", it)
+                    Log.w("HybridPods-Artwork", "Could not display earbud animation", it)
                     onFailure()
                 }
         },
@@ -201,7 +201,7 @@ private fun FilamentHero(
     val context = LocalContext.current
     val controller = remember(context, model) {
         runCatching { PodModelController(context, model, onReady, onFailure) }
-            .onFailure { Log.w("OppoPods-Artwork", "Could not start Filament", it) }
+            .onFailure { Log.w("HybridPods-Artwork", "Could not start Filament", it) }
             .getOrNull()
     }
     if (controller == null) {

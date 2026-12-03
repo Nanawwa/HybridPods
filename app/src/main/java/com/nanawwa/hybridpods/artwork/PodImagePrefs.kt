@@ -292,7 +292,7 @@ object PodImagePrefs {
 
     private fun syncRemote(service: XposedService, earphones: List<EarphonePref>) {
         runCatching { service.getRemotePreferences(ConfigManager.PREFS_NAME)?.let { save(it, earphones) } }
-            .onFailure { android.util.Log.w("OppoPods-Images", "Could not sync earphone pictures", it) }
+            .onFailure { android.util.Log.w("HybridPods-Images", "Could not sync earphone pictures", it) }
     }
 
     private fun updateImages(

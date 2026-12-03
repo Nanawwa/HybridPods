@@ -158,7 +158,7 @@ class ConnectionPopupActivity : ComponentActivity() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.onSuccess { finish() }
-            .onFailure { Log.w("OppoPods-Popup", "Could not open earphone settings", it) }
+            .onFailure { Log.w("HybridPods-Popup", "Could not open earphone settings", it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -221,7 +221,7 @@ class ConnectionPopupReceiver : BroadcastReceiver() {
                 Intent(intent).setClass(context, ConnectionPopupActivity::class.java)
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-        }.onFailure { Log.w("OppoPods-Popup", "Could not launch connection popup", it) }
+        }.onFailure { Log.w("HybridPods-Popup", "Could not launch connection popup", it) }
     }
 }
 

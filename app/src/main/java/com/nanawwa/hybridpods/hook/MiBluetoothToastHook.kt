@@ -347,7 +347,7 @@ object MiBluetoothToastHook : HookContext() {
         val bridgeReceiver = object : BroadcastReceiver() {
             override fun onReceive(p0: Context?, p1: Intent?) {
                 val receiverCtx = p0 ?: bridgeContext ?: return
-                Log.d("HyperDrop-Island", "bridge action=${p1?.action}")
+                Log.d("HybridPods-Island", "bridge action=${p1?.action}")
                 when (p1?.action) {
                     focusAction,
                     "com.nanawwa.hybridpods.action.sendstrongtoast" -> {
@@ -467,10 +467,10 @@ object MiBluetoothToastHook : HookContext() {
             }.onSuccess {
                 bridgeReceiverRegistered = true
                 bridgeContext = ctx
-                Log.d("HyperDrop-Island", "bridge receiver registered package=${ctx.packageName}")
+                Log.d("HybridPods-Island", "bridge receiver registered package=${ctx.packageName}")
                 Log.d("HybridPods", "Xiaomi Bluetooth island receiver registered")
             }.onFailure {
-                Log.e("HyperDrop-Island", "bridge receiver register failed", it)
+                Log.e("HybridPods-Island", "bridge receiver register failed", it)
                 Log.e("HybridPods", "Xiaomi Bluetooth island receiver register failed", it)
             }
         }

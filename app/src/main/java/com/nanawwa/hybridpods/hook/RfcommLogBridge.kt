@@ -41,6 +41,6 @@ object RfcommLogBridge {
             addAction(OppoPodsAction.ACTION_RFCOMM_LOG_CLEAR)
         }
         context.applicationContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        Log.i("HyperDrop-LogBridge") { "rfcomm log bridge installed in $source" }
+        Log.i("HybridPods-LogBridge") { "rfcomm log bridge installed in $source" }
     }
 }

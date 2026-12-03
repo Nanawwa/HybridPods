@@ -144,7 +144,7 @@ internal fun ConnectionPopupSettingsPage(
                             )
                             val opened = intents.any { intent ->
                                 runCatching { permissionLauncher.launch(intent) }
-                                    .onFailure { Log.w("OppoPods-Popup", "Could not open overlay settings", it) }
+                                    .onFailure { Log.w("HybridPods-Popup", "Could not open overlay settings", it) }
                                     .isSuccess
                             }
                             if (!opened) {

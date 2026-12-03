@@ -36,6 +36,6 @@ internal object ConnectionPopupPreferences {
                 ?.putBoolean(KEY, isEnabled(prefs))
                 ?.putBoolean(KEY_SKIP_LANDSCAPE, skipsLandscape(prefs))
                 ?.apply()
-        }.onFailure { Log.w("OppoPods-Popup", "Could not sync connection popup preference", it) }
+        }.onFailure { Log.w("HybridPods-Popup", "Could not sync connection popup preference", it) }
     }
 }

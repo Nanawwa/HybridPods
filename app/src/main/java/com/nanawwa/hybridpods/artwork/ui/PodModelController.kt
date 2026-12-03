@@ -259,7 +259,7 @@ internal class PodModelController(
         if (released || failed) return
         failed = true
         stop()
-        Log.w("OppoPods-Artwork", "Earbud model rendering failed", error)
+        Log.w("HybridPods-Artwork", "Earbud model rendering failed", error)
         onFailure()
     }
 

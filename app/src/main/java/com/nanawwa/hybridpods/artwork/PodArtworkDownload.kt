@@ -79,7 +79,7 @@ internal object PodArtworkDownload {
                 putExtra("artwork_color", color ?: -1)
                 putExtra("connected_at", connectedAt)
             })
-        }.onFailure { Log.w("OppoPods-Images", "Could not request earphone artwork", it) }
+        }.onFailure { Log.w("HybridPods-Images", "Could not request earphone artwork", it) }
     }
 
     fun schedule(
@@ -126,7 +126,7 @@ internal object PodArtworkDownload {
             scheduler.schedule(job(true)) == JobScheduler.RESULT_SUCCESS
         }.getOrDefault(false)
         val scheduled = expedited || runCatching { scheduler.schedule(job(false)) == JobScheduler.RESULT_SUCCESS }
-            .onFailure { Log.w("OppoPods-Images", "Could not schedule artwork download", it) }
+            .onFailure { Log.w("HybridPods-Images", "Could not schedule artwork download", it) }
             .getOrDefault(false)
         updateStatus(key, if (scheduled) Status.WAITING else Status.FAILED)
     }
@@ -285,7 +285,7 @@ class PodArtworkDownloadService : JobService() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.w("OppoPods-Images", "Artwork download failed", error)
+                Log.w("HybridPods-Images", "Artwork download failed", error)
                 PodArtworkDownload.Status.FAILED
             }
             currentCoroutineContext().ensureActive()

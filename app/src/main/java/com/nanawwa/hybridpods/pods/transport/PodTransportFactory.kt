@@ -96,7 +96,7 @@ internal object PodTransportFactory {
     }
 
     /** Log tag shared by the transport layer. */
-    const val TAG: String = "HyperDrop-Transport"
+    const val TAG: String = "HybridPods-Transport"
 
     /** True when debug logging of every TX/RX frame is on. */
     val verboseLogging: Boolean get() = BuildConfig.DEBUG
