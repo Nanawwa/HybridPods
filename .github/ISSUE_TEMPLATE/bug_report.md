@@ -36,7 +36,7 @@ labels: bug
 ## 日志
 
 <!--
-请附上 RfcommLog 内容：HyperDrop → 设置 → RFCOMM 调试页 → 导出/复制。
+请附上 RFCOMM 日志：HybridPods → 设置 → RFCOMM 调试页 → 导出/复制。
 日志里包含 TX/RX 原始帧，是定位协议问题最关键的信息。
 
 如果问题与连接相关，请说明：
