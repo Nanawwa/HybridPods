@@ -1,5 +1,12 @@
 # 官方 App 逆向分析 —— 全量复核与潜在错误审计
 
+> **阅读提示（HybridPods 合并后补）**：这份审计写于 HyperDrop 时期，文中的文件路径是那时的
+> 仓库结构（`HyperDrop/app/src/main/java/cythen/hyperdrop/...`）。合并后包名与部分文件位置变了：
+> 路径前缀 `cythen/hyperdrop` → `com/nanawwa/hybridpods`，`pods/Packets.kt` 里的 OPPO 协议代码
+> 已迁到 `pods/OppoPackets.kt`，`pods/oppo/` 目录已删除（由 `OppoSession` 与 `pods/OppoPackets.kt` 取代）。
+> 文中列出的问题大多已修，未修的会在对应的 §里注明。**审计结论本身（协议事实）仍然有效**
+> ——它们是这批代码的依据，不是这段代码本身的描述。
+
 > 复核原则：所有判定都回到一级证据（官方 APK 反编译产物、官方服务端返回、本机实机日志），不采信二手文档（`MiuixMoondrop/PROTOCOL.md` 等）作为事实来源。
 > 适用 APK：`SHA256=04756B49ACFEA523758D86101C96C1824B7B209AE3A8836C07837088E795D2D5`（包名 `com.moondroplab.moondrop.moondrop_app`）。
 
