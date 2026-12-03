@@ -2,13 +2,17 @@ package com.nanawwa.hybridpods.peq
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,26 +20,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.device.protocol.PeqBand
 import com.nanawwa.hybridpods.device.protocol.PeqReport
 import com.nanawwa.hybridpods.ui.components.AppearanceButton
 import com.nanawwa.hybridpods.ui.components.AppearanceCard
+import com.nanawwa.hybridpods.ui.components.AppearanceDetailScaffold
 import com.nanawwa.hybridpods.ui.components.AppearanceDialog
-import com.nanawwa.hybridpods.ui.components.AppearancePage
 import com.nanawwa.hybridpods.ui.components.AppearanceTabs
 import com.nanawwa.hybridpods.ui.components.AppearanceTextField
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlin.math.roundToInt
+
+/** How long a band read may take before the page says the device did not answer. */
+private const val PEQ_READ_TIMEOUT_MS = 4_000L
 
 /**
  * The parametric EQ workspace for a MOONDROP earbud: three tabs over one device.
@@ -50,9 +62,10 @@ import kotlin.math.roundToInt
 @Composable
 fun PeqEditorPage(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     onBack: () -> Unit,
     communityModel: PeqCommunityCatalog.Entry?,
-    deviceBands: PeqReport.Bands?,
+    deviceReport: PeqReport?,
     onRequestRead: () -> Unit,
     onWrite: (bands: List<PeqBand>, preGainDb: Float) -> Unit,
     favoriteStore: PeqFavoriteStore,
@@ -64,88 +77,126 @@ fun PeqEditorPage(
     val editable = remember { mutableStateListOf<PeqBandValue>() }
     var preGain by remember { mutableStateOf(0.0) }
     var dirty by remember { mutableStateOf(false) }
+    var readAttempt by remember { mutableIntStateOf(0) }
+    var timedOut by remember { mutableStateOf(false) }
 
-    LaunchedEffect(deviceBands) {
-        val report = deviceBands ?: return@LaunchedEffect
+    LaunchedEffect(deviceReport) {
+        val report = deviceReport as? PeqReport.Bands ?: return@LaunchedEffect
         if (dirty) return@LaunchedEffect
         editable.clear()
         editable.addAll(report.bands.map { it.toValue() })
         preGain = report.preGainDb.toDouble()
     }
-    LaunchedEffect(Unit) { onRequestRead() }
+    LaunchedEffect(readAttempt, deviceReport) {
+        // A read that never comes back must not leave the page on "正在读取" forever; the
+        // effect restarts (and cancels the wait) the moment a report arrives.
+        timedOut = false
+        if (deviceReport == null) {
+            delay(PEQ_READ_TIMEOUT_MS)
+            timedOut = true
+        }
+    }
+    fun requestRead() {
+        dirty = false
+        readAttempt++
+        onRequestRead()
+    }
+    LaunchedEffect(Unit) { requestRead() }
 
     fun adoptPreset(preset: PeqPreset) {
-        val target = editable.size.coerceAtLeast(preset.bands.size)
+        // The device's frequencies are fixed by the firmware (EDGE 2: 70/600/2200/3900/7300 Hz)
+        // and are not editable. A community preset carries its own frequency rows, so only its
+        // gain/Q values are adopted, in order, onto the bands the earbud actually has — writing
+        // a preset's foreign frequency would put a band the firmware cannot place on the wire.
+        val bands = snapToDeviceFrequencies(preset.bands, editable.toList())
         editable.clear()
-        editable.addAll(fitToBandCount(preset.bands, target))
+        editable.addAll(bands)
         preGain = preset.preGainDb
         dirty = true
         tab = PeqTab.Edit
     }
 
-    AppearancePage(title = "参数均衡 (PEQ)", onBack = onBack) {
-        item {
-            AppearanceTabs(
-                tabs = PeqTab.entries.map { it.label },
-                selectedIndex = tab.ordinal,
-                onSelect = { tab = PeqTab.entries[it] },
-            )
-        }
-        when (tab) {
-            PeqTab.Edit -> editTab(
-                editable = editable,
-                preGain = preGain,
-                hasReport = deviceBands != null,
-                dirty = dirty,
-                onPreGainChange = { preGain = it; dirty = true },
-                onBandChange = { index, value ->
-                    if (index in editable.indices) editable[index] = value
-                    dirty = true
-                },
-                onRead = { dirty = false; onRequestRead() },
-                onApply = {
-                    onWrite(editable.toProtocolBands(), preGain.toFloat())
-                    dirty = false
-                },
-                onSave = {
-                    favorites.clear()
-                    favorites.addAll(
-                        favoriteStore.save(
-                            PeqPreset(
-                                title = "自定义 ${editable.size} 段",
-                                bands = editable.toList(),
-                                preGainDb = preGain,
-                            )
-                        )
-                    )
-                    dirty = false
-                },
-            )
-
-            PeqTab.Community -> item {
-                CommunityTab(
-                    model = communityModel,
-                    onApply = ::adoptPreset,
-                    onSave = { preset ->
-                        favorites.clear()
-                        favorites.addAll(favoriteStore.save(preset))
-                    },
+    AppearanceDetailScaffold(
+        title = stringResource(R.string.peq_title),
+        onBack = onBack,
+        scrollBehavior = MiuixScrollBehavior(),
+    ) { scaffoldPadding ->
+        LazyColumn(
+            modifier = modifier.fillMaxSize().overScrollVertical(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = scaffoldPadding.calculateTopPadding() +
+                    contentPadding.calculateTopPadding() + 8.dp,
+                bottom = scaffoldPadding.calculateBottomPadding() +
+                    contentPadding.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                AppearanceTabs(
+                    tabs = PeqTab.entries.map { it.label },
+                    selectedIndex = tab.ordinal,
+                    onSelect = { tab = PeqTab.entries[it] },
                 )
             }
-
-            PeqTab.Favorites -> item {
-                FavoritesTab(
-                    favorites = favorites,
-                    onApply = ::adoptPreset,
-                    onDelete = { preset ->
-                        favorites.clear()
-                        favorites.addAll(favoriteStore.delete(preset.title))
+            when (tab) {
+                PeqTab.Edit -> editTab(
+                    editable = editable,
+                    preGain = preGain,
+                    report = deviceReport,
+                    timedOut = timedOut,
+                    dirty = dirty,
+                    onPreGainChange = { preGain = it; dirty = true },
+                    onBandChange = { index, value ->
+                        if (index in editable.indices) editable[index] = value
+                        dirty = true
                     },
-                    onRename = { preset, name ->
+                    onRead = { requestRead() },
+                    onApply = {
+                        onWrite(editable.toProtocolBands(), preGain.toFloat())
+                        dirty = false
+                    },
+                    onSave = {
                         favorites.clear()
-                        favorites.addAll(favoriteStore.rename(preset.title, name))
+                        favorites.addAll(
+                            favoriteStore.save(
+                                PeqPreset(
+                                    title = "自定义 ${editable.size} 段",
+                                    bands = editable.toList(),
+                                    preGainDb = preGain,
+                                )
+                            )
+                        )
+                        dirty = false
                     },
                 )
+
+                PeqTab.Community -> item {
+                    CommunityTab(
+                        model = communityModel,
+                        onApply = ::adoptPreset,
+                        onSave = { preset ->
+                            favorites.clear()
+                            favorites.addAll(favoriteStore.save(preset))
+                        },
+                    )
+                }
+
+                PeqTab.Favorites -> item {
+                    FavoritesTab(
+                        favorites = favorites,
+                        onApply = ::adoptPreset,
+                        onDelete = { preset ->
+                            favorites.clear()
+                            favorites.addAll(favoriteStore.delete(preset.title))
+                        },
+                        onRename = { preset, name ->
+                            favorites.clear()
+                            favorites.addAll(favoriteStore.rename(preset.title, name))
+                        },
+                    )
+                }
             }
         }
     }
@@ -160,7 +211,8 @@ internal enum class PeqTab(val label: String) {
 private fun LazyListScope.editTab(
     editable: List<PeqBandValue>,
     preGain: Double,
-    hasReport: Boolean,
+    report: PeqReport?,
+    timedOut: Boolean,
     dirty: Boolean,
     onPreGainChange: (Double) -> Unit,
     onBandChange: (Int, PeqBandValue) -> Unit,
@@ -168,14 +220,45 @@ private fun LazyListScope.editTab(
     onApply: () -> Unit,
     onSave: () -> Unit,
 ) {
-    if (!hasReport) {
+    // The earbud answered but the payload held no band list: that is this model's way of
+    // saying it has no parametric EQ, and it must read differently from a silent device.
+    if (report is PeqReport.Unsupported) {
         item {
             AppearanceCard {
                 Text(
-                    text = "正在读取设备曲线…\n如果长时间没有反应，这台设备可能不支持参数均衡。",
+                    text = stringResource(R.string.peq_unsupported),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
+                )
+            }
+        }
+        item {
+            AppearanceButton(
+                text = stringResource(R.string.peq_reload),
+                onClick = onRead,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        return
+    }
+    if (report == null) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppearanceCard {
+                    Text(
+                        text = stringResource(
+                            if (timedOut) R.string.peq_no_response else R.string.peq_reading
+                        ),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    )
+                }
+                AppearanceButton(
+                    text = stringResource(R.string.peq_reload),
+                    onClick = onRead,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -185,7 +268,7 @@ private fun LazyListScope.editTab(
         item {
             AppearanceCard {
                 Text(
-                    text = "此设备没有报告可编辑的均衡段。",
+                    text = stringResource(R.string.peq_unsupported),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -196,12 +279,12 @@ private fun LazyListScope.editTab(
     }
 
     item {
-        SmallTitle(text = "总增益")
+        SmallTitle(text = stringResource(R.string.peq_pre_gain))
         AppearanceCard {
             SliderPreference(
                 value = preGain.toFloat(),
                 onValueChange = { onPreGainChange(it.toDouble()) },
-                title = "Pre-gain",
+                title = stringResource(R.string.peq_pre_gain),
                 summary = formatDb(preGain) + " dB",
                 valueRange = -12f..12f,
                 steps = 239,
@@ -211,12 +294,12 @@ private fun LazyListScope.editTab(
 
     items(editable.size) { index ->
         val band = editable[index]
-        SmallTitle(text = "第 ${index + 1} 段 · ${band.frequencyHz} Hz")
+        SmallTitle(text = stringResource(R.string.peq_band_title, index + 1, band.frequencyHz))
         AppearanceCard {
             SliderPreference(
                 value = band.gainDb.toFloat(),
                 onValueChange = { onBandChange(index, band.copy(gainDb = it.toDouble())) },
-                title = "增益",
+                title = stringResource(R.string.peq_gain),
                 summary = formatDb(band.gainDb) + " dB",
                 valueRange = -12f..12f,
                 steps = 239,
@@ -224,7 +307,7 @@ private fun LazyListScope.editTab(
             SliderPreference(
                 value = band.q.toFloat(),
                 onValueChange = { onBandChange(index, band.copy(q = it.toDouble())) },
-                title = "Q 值",
+                title = stringResource(R.string.peq_q),
                 summary = String.format(java.util.Locale.US, "%.2f", band.q),
                 valueRange = 0.3f..10f,
                 steps = 969,
@@ -237,8 +320,16 @@ private fun LazyListScope.editTab(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppearanceButton(text = "应用", onClick = onApply, modifier = Modifier.weight(1f))
-            AppearanceButton(text = "重新读取", onClick = onRead, modifier = Modifier.weight(1f))
+            AppearanceButton(
+                text = stringResource(if (dirty) R.string.peq_apply_dirty else R.string.peq_apply),
+                onClick = onApply,
+                modifier = Modifier.weight(1f),
+            )
+            AppearanceButton(
+                text = stringResource(R.string.peq_reload),
+                onClick = onRead,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
     item {
@@ -247,7 +338,7 @@ private fun LazyListScope.editTab(
     if (dirty) {
         item {
             Text(
-                text = "有未应用的改动",
+                text = stringResource(R.string.peq_dirty_hint),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -471,17 +562,34 @@ private fun List<PeqBandValue>.toProtocolBands(): List<PeqBand> = map { band ->
     )
 }
 
-/** Reshapes a preset for a device with a different band count: pad flat or truncate. */
-internal fun fitToBandCount(source: List<PeqBandValue>, targetCount: Int): List<PeqBandValue> {
-    if (targetCount <= 0) return source
-    if (source.size == targetCount) return source
-    return if (source.size > targetCount) {
-        source.take(targetCount)
-    } else {
-        source + List(targetCount - source.size) {
-            PeqBandValue(frequencyHz = 1000, q = 1.0, gainDb = 0.0)
-        }
-    }
+/**
+ * Encodes one fixed-point raw value as the float the broadcast carries.
+ *
+ * The receiving side rebuilds a band with `(value * scale).toInt()`, which truncates toward
+ * zero. Sending the plain `raw / scale` therefore lands one LSB low whenever the binary float
+ * sits a hair below the integer (for gain, 26 of the 1441 raw values do). Half a step of bias
+ * makes that truncation recover [raw] exactly, so a band read and written back untouched keeps
+ * the bytes the firmware reported.
+ */
+internal fun wireValueForRaw(raw: Int, scale: Float): Float {
+    val bias = if (raw >= 0) 0.5f else -0.5f
+    return (raw + bias) / scale
+}
+
+/**
+ * Lays the gains and Q values of [source] onto the bands of [device], keeping each device
+ * band's own frequency.
+ *
+ * This is how a community preset reaches a real earbud: the preset's rows are a tuning curve,
+ * but the frequencies are the firmware's, and only it may pick them. Missing rows stay flat.
+ */
+internal fun snapToDeviceFrequencies(
+    source: List<PeqBandValue>,
+    device: List<PeqBandValue>,
+): List<PeqBandValue> = device.mapIndexed { index, band ->
+    source.getOrNull(index)?.let { presetRow ->
+        band.copy(q = presetRow.q, gainDb = presetRow.gainDb)
+    } ?: band
 }
 
 private fun formatDb(value: Double): String =

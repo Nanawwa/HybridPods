@@ -71,6 +71,7 @@ import com.nanawwa.hybridpods.pods.detectDeviceCapabilities
 import com.nanawwa.hybridpods.peq.PeqCommunityCatalog
 import com.nanawwa.hybridpods.peq.PeqEditorPage
 import com.nanawwa.hybridpods.peq.PeqFavoriteStore
+import com.nanawwa.hybridpods.peq.wireValueForRaw
 import com.nanawwa.hybridpods.device.protocol.PeqBand
 import com.nanawwa.hybridpods.device.protocol.PeqReport
 import kotlin.math.roundToInt
@@ -223,8 +224,11 @@ fun MainUI(
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
     val eqPreset = remember { mutableStateOf(-1) }
 
-    /** The live PEQ curve of the connected MOONDROP earbud; null until a read succeeds. */
-    val peqReport = remember { mutableStateOf<PeqReport.Bands?>(null) }
+    /**
+     * The last PEQ answer from the connected MOONDROP earbud: null until one arrives,
+     * [PeqReport.Unsupported] when the model answered without a band list.
+     */
+    val peqReport = remember { mutableStateOf<PeqReport?>(null) }
     val peqFavoriteStore = remember { PeqFavoriteStore(context) }
     // MOONDROP control state, mirrored from the Bluetooth process. An OPPO earbud never
     // reports these actions, so the values stay at their defaults and the detail page
@@ -495,6 +499,7 @@ fun MainUI(
                         val qs = p1.getFloatArrayExtra("qs")
                         val gains = p1.getFloatArrayExtra("gains")
                         peqReport.value = if (available && frequencies != null && qs != null && gains != null &&
+                            frequencies.isNotEmpty() &&
                             frequencies.size == qs.size && qs.size == gains.size
                         ) {
                             PeqReport.Bands(
@@ -510,7 +515,9 @@ fun MainUI(
                                 },
                             )
                         } else {
-                            null
+                            // The earbud answered but named no band list: this model has no
+                            // PEQ, which the editor must show as such and not as "loading".
+                            PeqReport.Unsupported
                         }
                     }
                     OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED -> {
@@ -1393,8 +1400,10 @@ fun MainUI(
             PeqEditorPage(
                 onBack = { backStack.removeLastOrNull() },
                 communityModel = PeqCommunityCatalog.forDevice(displayTitle),
-                deviceBands = peqReport.value,
+                deviceReport = peqReport.value,
                 onRequestRead = {
+                    // A fresh read must not show the previous answer while it is in flight.
+                    peqReport.value = null
                     context.sendBroadcast(
                         Intent(OppoPodsAction.ACTION_PEQ_QUERY).apply {
                             setPackage("com.android.bluetooth")
@@ -1408,9 +1417,23 @@ fun MainUI(
                             setPackage("com.android.bluetooth")
                             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                             putExtra("frequencies", bands.map { it.frequencyHz }.toIntArray())
-                            putExtra("qs", bands.map { it.q }.toFloatArray())
-                            putExtra("gains", bands.map { it.gainDb }.toFloatArray())
-                            putExtra("pre_gain_db", preGainDb)
+                            // The session rebuilds each band from these floats with a
+                            // truncating toInt(); the half-step bias keeps a band that was
+                            // not edited byte-identical to what the firmware reported.
+                            putExtra(
+                                "qs",
+                                bands.map { wireValueForRaw(it.qRaw, 4096f) }.toFloatArray(),
+                            )
+                            putExtra(
+                                "gains",
+                                bands.map { wireValueForRaw(it.gainRaw, 60f) }.toFloatArray(),
+                            )
+                            // Same truncation applies to the pre-gain: quantise it to the
+                            // firmware's 1/60 dB grid first, then send the biased value.
+                            putExtra(
+                                "pre_gain_db",
+                                wireValueForRaw((preGainDb * 60f).roundToInt(), 60f),
+                            )
                         }
                     )
                 },
