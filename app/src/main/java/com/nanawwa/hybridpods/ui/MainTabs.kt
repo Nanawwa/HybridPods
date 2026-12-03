@@ -45,6 +45,7 @@ import com.nanawwa.hybridpods.device.AncModeOption
 import com.nanawwa.hybridpods.device.DeviceCapabilities
 import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.WearStatus
+import com.nanawwa.hybridpods.ui.ControlPendingState
 import com.nanawwa.hybridpods.ui.dialogs.RestartScope
 import com.nanawwa.hybridpods.ui.dialogs.RestartScopeDialog
 import com.nanawwa.hybridpods.ui.components.AppearanceButton
@@ -143,6 +144,7 @@ internal fun MainTabsScaffold(
     onLdacChange: (Boolean) -> Unit = {},
     eqPreset: Int = -1,
     onEqPresetChange: (Int) -> Unit = {},
+    pending: ControlPendingState? = null,
     controlsEnabled: Boolean = true,
     earphonePrefs: List<EarphonePref>,
     earphoneAddresses: EarphoneAddresses,
@@ -283,6 +285,7 @@ internal fun MainTabsScaffold(
                         spatialSoundSupported = spatialSoundSupported,
                         adaptiveModeEnabled = adaptiveModeEnabled,
                     moondropCapabilities = moondropCapabilities,
+                    pending = pending,
                     ancModes = ancModes,
                     gainLevel = gainLevel,
                     onGainLevelChange = onGainLevelChange,
@@ -467,6 +470,7 @@ private fun EarphonesTabShell(
     onLdacChange: (Boolean) -> Unit = {},
     eqPreset: Int = -1,
     onEqPresetChange: (Int) -> Unit = {},
+    pending: ControlPendingState? = null,
     controlsEnabled: Boolean = true,
     boxImagePath: String?,
     modelFile: File?,
@@ -602,6 +606,7 @@ private fun EarphonesTabShell(
                     modelFile = modelFile,
                     artworkActive = artworkActive && isCurrentPage,
                     capabilities = moondropCapabilities,
+                    pending = pending,
                     ancModes = ancModes,
                     gainLevel = gainLevel,
                     onGainLevelChange = onGainLevelChange,

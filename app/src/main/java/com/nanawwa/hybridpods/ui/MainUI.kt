@@ -214,6 +214,28 @@ fun MainUI(
     val islandShowTimings = remember { mutableStateOf(appConfig.islandShowTimings) }
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
     val eqPreset = remember { mutableStateOf(-1) }
+    // MOONDROP control state, mirrored from the Bluetooth process. An OPPO earbud never
+    // reports these actions, so the values stay at their defaults and the detail page
+    // does not render any MOONDROP-only control.
+    val pending = remember { ControlPendingState() }
+    val gainLevel = remember { mutableStateOf(1) }
+    val ledEnabled = remember { mutableStateOf(true) }
+    val promptToneEnabled = remember { mutableStateOf(false) }
+    val promptVolume = remember { mutableStateOf(50) }
+    val headTrackingEnabled = remember { mutableStateOf(false) }
+    val lhdcEnabled = remember { mutableStateOf(false) }
+    val lc3Enabled = remember { mutableStateOf(false) }
+    val ldacEnabled = remember { mutableStateOf(false) }
+
+    /** Mark a control busy for up to 5s, or until an echo broadcast clears it. */
+    fun markPending(flag: MutableState<Boolean>) {
+        flag.value = true
+        coroutineScope.launch {
+            delay(5_000L)
+            flag.value = false
+        }
+    }
+
     val eqDevicePresets = remember { mutableStateOf<List<EqDevicePreset>>(emptyList()) }
     val earphonePrefs = remember { mutableStateOf(PodImagePrefs.load(prefs)) }
     var earphoneAddresses by remember(prefs) {
@@ -469,6 +491,54 @@ fun MainUI(
                         dualDeviceConnection.value = p1.getBooleanExtra("enabled", false)
                     }
 
+                    OppoPodsAction.ACTION_PODS_GAIN_LEVEL_CHANGED -> {
+                        gainLevel.value = p1.getIntExtra("level", gainLevel.value).coerceIn(0, 2)
+                        pending.gain.value = false
+                    }
+
+                    OppoPodsAction.ACTION_PODS_LED_STATE_CHANGED -> {
+                        ledEnabled.value = p1.getBooleanExtra("enabled", ledEnabled.value)
+                        pending.led.value = false
+                    }
+
+                    OppoPodsAction.ACTION_PROMPT_TONE_CHANGED -> {
+                        promptToneEnabled.value = p1.getBooleanExtra("enabled", promptToneEnabled.value)
+                        promptVolume.value = p1.getIntExtra("volume", promptVolume.value).coerceIn(0, 100)
+                        pending.promptTone.value = false
+                    }
+
+                    OppoPodsAction.ACTION_HEAD_TRACKING_CHANGED -> {
+                        headTrackingEnabled.value = p1.getBooleanExtra("enabled", headTrackingEnabled.value)
+                        pending.headTracking.value = false
+                    }
+
+                    OppoPodsAction.ACTION_LHDC_CHANGED -> {
+                        val codecEnabled = p1.getBooleanExtra("enabled", lhdcEnabled.value)
+                        lhdcEnabled.value = codecEnabled
+                        pending.lhdc.value = false
+                        p1.getStringExtra("device_name")?.let { name ->
+                            DeviceRegistry.recordObservedCodec(name, DeviceRegistry.ObservedCodec.LHDC, codecEnabled)
+                        }
+                    }
+
+                    OppoPodsAction.ACTION_LC3_CHANGED -> {
+                        val codecEnabled = p1.getBooleanExtra("enabled", lc3Enabled.value)
+                        lc3Enabled.value = codecEnabled
+                        pending.lc3.value = false
+                        p1.getStringExtra("device_name")?.let { name ->
+                            DeviceRegistry.recordObservedCodec(name, DeviceRegistry.ObservedCodec.LC3, codecEnabled)
+                        }
+                    }
+
+                    OppoPodsAction.ACTION_LDAC_CHANGED -> {
+                        val codecEnabled = p1.getBooleanExtra("enabled", ldacEnabled.value)
+                        ldacEnabled.value = codecEnabled
+                        pending.ldac.value = false
+                        p1.getStringExtra("device_name")?.let { name ->
+                            DeviceRegistry.recordObservedCodec(name, DeviceRegistry.ObservedCodec.LDAC, codecEnabled)
+                        }
+                    }
+
                     OppoPodsAction.ACTION_PODS_HI_RES_CHANGED -> {
                         hiRes.value = p1.getBooleanExtra("enabled", false)
                     }
@@ -600,6 +670,13 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_TRANSPARENCY_VOCAL_ENHANCEMENT_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_GAIN_LEVEL_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_LED_STATE_CHANGED)
+            addAction(OppoPodsAction.ACTION_PROMPT_TONE_CHANGED)
+            addAction(OppoPodsAction.ACTION_HEAD_TRACKING_CHANGED)
+            addAction(OppoPodsAction.ACTION_LHDC_CHANGED)
+            addAction(OppoPodsAction.ACTION_LC3_CHANGED)
+            addAction(OppoPodsAction.ACTION_LDAC_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
@@ -779,6 +856,100 @@ fun MainUI(
     fun setDualDeviceConnection(enabled: Boolean) {
         dualDeviceConnection.value = enabled
         Intent(OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setGainLevel(level: Int) {
+        val normalized = level.coerceIn(0, 2)
+        gainLevel.value = normalized
+        markPending(pending.gain)
+        Intent(OppoPodsAction.ACTION_GAIN_LEVEL_SET).apply {
+            this.putExtra("level", normalized)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setLedEnabled(enabled: Boolean) {
+        ledEnabled.value = enabled
+        markPending(pending.led)
+        Intent(OppoPodsAction.ACTION_LED_STATE_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setPromptTone(enabled: Boolean) {
+        promptToneEnabled.value = enabled
+        markPending(pending.promptTone)
+        Intent(OppoPodsAction.ACTION_PROMPT_TONE_SET).apply {
+            this.putExtra("enabled", enabled)
+            this.putExtra("volume", promptVolume.value)
+            this.putExtra("index", 0)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setPromptVolume(volume: Int) {
+        val normalized = volume.coerceIn(0, 100)
+        promptVolume.value = normalized
+        markPending(pending.promptTone)
+        Intent(OppoPodsAction.ACTION_PROMPT_VOLUME_SET).apply {
+            this.putExtra("enabled", promptToneEnabled.value)
+            this.putExtra("volume", normalized)
+            this.putExtra("index", 0)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setHeadTracking(enabled: Boolean) {
+        headTrackingEnabled.value = enabled
+        markPending(pending.headTracking)
+        Intent(OppoPodsAction.ACTION_HEAD_TRACKING_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setLhdc(enabled: Boolean) {
+        lhdcEnabled.value = enabled
+        markPending(pending.lhdc)
+        Intent(OppoPodsAction.ACTION_LHDC_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setLc3(enabled: Boolean) {
+        lc3Enabled.value = enabled
+        markPending(pending.lc3)
+        Intent(OppoPodsAction.ACTION_LC3_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
+    fun setLdac(enabled: Boolean) {
+        ldacEnabled.value = enabled
+        markPending(pending.ldac)
+        Intent(OppoPodsAction.ACTION_LDAC_SET).apply {
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
@@ -969,7 +1140,31 @@ fun MainUI(
                 spatialSoundSupported = displayCapabilities.spatialSoundSwitchSupported,
                 adaptiveModeEnabled = displayCapabilities.adaptiveSupported,
                 moondropCapabilities = moondropCapabilities,
+                pending = pending,
                 ancModes = ancModes,
+                gainLevel = gainLevel.value,
+                onGainLevelChange = { setGainLevel(it) },
+                ledEnabled = ledEnabled.value,
+                onLedEnabledChange = { setLedEnabled(it) },
+                promptToneEnabled = promptToneEnabled.value,
+                onPromptToneChange = { setPromptTone(it) },
+                promptVolume = promptVolume.value,
+                onPromptVolumeChange = { setPromptVolume(it) },
+                headTrackingEnabled = headTrackingEnabled.value,
+                onHeadTrackingChange = { setHeadTracking(it) },
+                lhdcEnabled = lhdcEnabled.value,
+                onLhdcChange = { setLhdc(it) },
+                lc3Enabled = lc3Enabled.value,
+                onLc3Change = { setLc3(it) },
+                ldacEnabled = ldacEnabled.value,
+                onLdacChange = { setLdac(it) },
+                eqPreset = eqPreset.value,
+                onEqPresetChange = { setEqPreset(it) },
+                // The reference gates MOONDROP controls on "connected and not yielded". This
+                // process never receives ACTION_CONTROL_YIELDED (the Bluetooth process only
+                // sends it to the hooked system packages), so the usable equivalent here is
+                // the page's own notion of "this device is connected".
+                controlsEnabled = detailConnected,
                 earphonePrefs = visibleEarphones,
                 earphoneAddresses = earphoneAddresses,
                 waitingForAddresses = waitingForAddresses && bluetoothState.enabled,
