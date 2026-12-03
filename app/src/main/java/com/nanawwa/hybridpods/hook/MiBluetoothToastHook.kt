@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -50,7 +51,12 @@ object MiBluetoothToastHook : HookContext() {
         }
 
         @SuppressLint("WrongConstant")
-        fun createPodsNotification(bluetoothDevice: BluetoothDevice?, context: Context, batteryParams: BatteryParams) {
+        fun createPodsNotification(
+            bluetoothDevice: BluetoothDevice?,
+            context: Context,
+            batteryParams: BatteryParams,
+            showQuickActions: Boolean,
+        ) {
             val miheadset_notification_Box = context.resources.getIdentifier("miheadset_notification_Box", "string", "com.xiaomi.bluetooth")
             val miheadset_notification_LeftEar = context.resources.getIdentifier("miheadset_notification_LeftEar", "string", "com.xiaomi.bluetooth")
             val miheadset_notification_RightEar = context.resources.getIdentifier("miheadset_notification_RightEar", "string", "com.xiaomi.bluetooth")
@@ -97,10 +103,11 @@ object MiBluetoothToastHook : HookContext() {
                 )
                 val bundle = Bundle()
                 bundle.putParcelable("Device", bluetoothDevice)
-                val intent = Intent("com.android.bluetooth.headset.notification")
-                intent.putExtra("btData", bundle)
-                intent.putExtra("disconnect", "1")
-                intent.setIdentifier("BTHeadset$address")
+                val disconnectIntent = Intent("com.android.bluetooth.headset.notification").apply {
+                    putExtra("btData", bundle)
+                    putExtra("disconnect", "1")
+                    setIdentifier("BTHeadset$address")
+                }
                 val moduleContext = context.createPackageContext(
                     BuildConfig.APPLICATION_ID, Context.CONTEXT_IGNORE_SECURITY
                 )
@@ -217,8 +224,11 @@ object MiBluetoothToastHook : HookContext() {
                     val disconnectParcel = Notification.Action.Builder(
                         Icon.createWithResource(context, android.R.drawable.ic_delete),
                         moduleContext.getString(R.string.notification_btn_disconnect),
-                        PendingIntent.getBroadcast(context, 2, intent, 201326592)
+                        PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
                     ).build()
+                    // A single circular close affordance stays on the card itself — that is
+                    // HyperDrop's shape and it must not change. The text-button row below is
+                    // OppoPods' quick actions and is additive.
                     actions {
                         addActionInfo {
                             type = 0
@@ -227,6 +237,26 @@ object MiBluetoothToastHook : HookContext() {
                             actionIcon = closeKey
                             actionIconDark = closeKey
                             action = createAction("key_disconnect", disconnectParcel)
+                        }
+                    }
+
+                    if (showQuickActions) {
+                        val ancCycleIntent = Intent(OppoPodsAction.ACTION_CYCLE_ANC).apply {
+                            setPackage("com.android.bluetooth")
+                            setIdentifier("BTHeadset$address")
+                            putExtra("device_name", alias ?: bluetoothDevice.name ?: "")
+                        }
+                        textButton {
+                            addActionInfo {
+                                val ancLabel = moduleContext.getString(R.string.cycle_anc)
+                                val ancAction = Notification.Action.Builder(
+                                    Icon.createWithResource(context, android.R.drawable.ic_lock_silent_mode),
+                                    ancLabel,
+                                    PendingIntent.getBroadcast(context, 1, ancCycleIntent, 201326592)
+                                ).build()
+                                action = createAction("key_anc_cycle", ancAction)
+                                actionTitle = ancLabel
+                            }
                         }
                     }
                 }
@@ -321,7 +351,12 @@ object MiBluetoothToastHook : HookContext() {
                             val cached = notificationCache[address] ?: return@Runnable
                             val ctx = bridgeContext ?: return@Runnable
                             Log.d("HyperDrop", "restore notification after swipe address=$address")
-                            createPodsNotification(cached.first, ctx, cached.second)
+                            createPodsNotification(
+                                cached.first,
+                                ctx,
+                                cached.second,
+                                ConfigManager.current().focusNotificationQuickActions,
+                            )
                         }
                         restoreRunnables[address] = restore
                         restoreHandler.postDelayed(restore, 10_000L)
@@ -330,7 +365,12 @@ object MiBluetoothToastHook : HookContext() {
                         val batteryParams = p1.getParcelableExtra("batteryParams", BatteryParams::class.java)
                             ?: return
                         val device = p1.getParcelableExtra("device", BluetoothDevice::class.java)
-                        createPodsNotification(device, receiverCtx, batteryParams)
+                        createPodsNotification(
+                            device,
+                            receiverCtx,
+                            batteryParams,
+                            ConfigManager.current().focusNotificationQuickActions,
+                        )
                     }
                     "com.nanawwa.hybridpods.action.cancelpodsnotification" -> {
                         val device = p1.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
