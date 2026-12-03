@@ -324,7 +324,7 @@ fun RfcommDebugPage(
 
 /** Text shared by copy-all and file export: header + every collected log entry in sequence order. */
 private fun buildExportText(entries: List<RfcommDebugLogEntry>): String = buildString {
-    appendLine("# HyperDrop RFCOMM log")
+    appendLine("# HybridPods RFCOMM log")
     appendLine("# version=${BuildConfig.VERSION_NAME}")
     appendLine("# exported=${entryTimeFormat.format(Date())}")
     appendLine("# format: seq time level/tag source message")

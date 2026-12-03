@@ -860,7 +860,7 @@ object SettingsHeadsetHook : HookContext() {
             // callMethod helper matches by parameter count only and picks the int overload,
             // so resolve the CharSequence overload explicitly here (same for setSummary).
             prefClass.getMethod("setTitle", CharSequence::class.java).invoke(pref, "应用设置")
-            prefClass.getMethod("setSummary", CharSequence::class.java).invoke(pref, "打开 HyperDrop 设置")
+            prefClass.getMethod("setSummary", CharSequence::class.java).invoke(pref, "打开 HybridPods 设置")
             val target = Intent().apply {
                 setClassName(BuildConfig.APPLICATION_ID, "com.nanawwa.hybridpods.MainActivity")
                 putExtra("open_settings", true)
@@ -962,7 +962,7 @@ object SettingsHeadsetHook : HookContext() {
             // Resolve the CharSequence overload explicitly; the generic helper matches by
             // parameter count only and would pick setTitle(int)/setSummary(int).
             prefClass.getMethod("setTitle", CharSequence::class.java).invoke(pref, "\u8033\u673a\u63a7\u5236")
-            prefClass.getMethod("setSummary", CharSequence::class.java).invoke(pref, "\u6253\u5f00 HyperDrop \u8033\u673a\u63a7\u5236\u9875")
+            prefClass.getMethod("setSummary", CharSequence::class.java).invoke(pref, "\u6253\u5f00 HybridPods \u8033\u673a\u63a7\u5236\u9875")
             val target = Intent().apply {
                 setClassName(MODULE_PACKAGE, "com.nanawwa.hybridpods.MainActivity")
                 putExtra("open_detail", true)

@@ -34,7 +34,7 @@ import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
 object FocusIslandUtil {
     private const val TAG = "HybridPods-FocusIsland"
     private const val CHANNEL_ID = "hyperdrop_focus_island_v2"
-    private const val CHANNEL_NAME = "HyperDrop Focus Island"
+    private const val CHANNEL_NAME = "HybridPods Focus Island"
     private const val NOTIFICATION_ID = 10086
     private const val DISMISS_DELAY_MS = 4_000L
 
