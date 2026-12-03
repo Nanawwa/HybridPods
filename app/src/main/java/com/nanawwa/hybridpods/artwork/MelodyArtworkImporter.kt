@@ -80,17 +80,18 @@ internal object MelodyArtworkImporter {
                 ?.distinct()?.toList().orEmpty()
             blobs.forEach { path ->
                 val name = path.substringAfterLast('/')
-                if (!MoondropArtworkSource.isCacheBlobName(name)) return@forEach
                 val url = MoondropArtworkSource.metadataUrl(readTextFile("$path.json"))
-                // Metadata present and clearly not a product shot -> skip early.
-                if (url != null && !MoondropArtworkSource.looksLikeProductImageUrl(url)) return@forEach
+                // Cache directories also contain wallpapers, banners and lifestyle photos.
+                // Never infer product identity from filename, extension, size or dimensions.
+                if (!MoondropArtworkSource.isVerifiedProductCacheEntry(name, url)) return@forEach
                 val candidate = candidateFrom(path, url, name) ?: return@forEach
                 found.putIfAbsent(path, candidate)
             }
         }
 
         // 2) Plain files with an extension (older builds / manual exports under files/).
-        roots.forEach { root ->
+        // Do not scan cache/ here: it contains unrelated high-resolution wallpaper images.
+        roots.filter { it.endsWith("/files") }.forEach { root ->
             val find = "find ${root.shellQuote()} -type f " +
                 "\\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) " +
                 "-size +20k 2>/dev/null | head -80"
