@@ -24,9 +24,10 @@ HybridPods 是 [HyperDrop](https://github.com/C1-000/HyperDrop)（水月雨 / MO
 | 项 | 值 |
 |---|---|
 | 远程 | `origin` → https://github.com/Nanawwa/HybridPods |
-| 历史 | 从融合重开，不继承任何一个前身的提交历史 |
-| 分支 | `main` |
+| 历史 | 从融合重开，不继承任何一个前身的提交历史（12 个提交） |
+| 分支 | 只有 `main` 一个分支 |
 | 版本 | `3.0.0`（`versionCode = 300`） |
+| 首次推送 | 2026-12-03 |
 
 **关于 fork 关系**：`Nanawwa/HybridPods` 原先是 `1812z/OppoPods` 的 GitHub fork。GitHub 的
 fork 关系只能由 Support 解除，API 做不到；仓库内容已被完全替换，但 GitHub 仍会标注它为 fork。
