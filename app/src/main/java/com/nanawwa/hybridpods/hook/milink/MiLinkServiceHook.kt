@@ -6,7 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
 import com.nanawwa.hybridpods.BuildConfig
+import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.config.ConfigManager
 import com.nanawwa.hybridpods.hook.HookContext
 import com.nanawwa.hybridpods.hook.Log
@@ -15,6 +20,7 @@ import com.nanawwa.hybridpods.hook.callMethod
 import com.nanawwa.hybridpods.hook.getObjectField
 import com.nanawwa.hybridpods.hook.setObjectField
 import com.nanawwa.hybridpods.pods.SessionRegistry
+import com.nanawwa.hybridpods.pods.detectDeviceCapabilities
 import com.nanawwa.hybridpods.device.DeviceRegistry
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.OppoPodsAction
@@ -32,9 +38,11 @@ object MiLinkServiceHook : HookContext() {
     private var currentName: String? = null
     private var currentBattery: BatteryParams = BatteryParams()
     private var currentAnc = 1
+    private var currentGameMode = false
     internal var currentSpatialAudioMode = ConfigManager.SPATIAL_AUDIO_OFF
     internal var lastAncBatteryController: Any? = null
     internal var lastProfileContext: Any? = null
+    private var gameModeIcon: Drawable? = null
     private val spatialAudioHook = MiLinkSpatialAudioHook(this)
 
     override fun onHook() {
@@ -42,6 +50,7 @@ object MiLinkServiceHook : HookContext() {
         hookMxBluetoothRuntime()
         hookHeadsetRuntimeDisplay()
         // PUDDING adaptation: do not spoof OPPO spatial-audio capabilities.
+        hookGameModeCard()
     }
 
     private fun hookContextEntry() {
@@ -89,6 +98,7 @@ object MiLinkServiceHook : HookContext() {
         hookBluetoothDeviceResult("com.miui.headset.runtime.AncBatteryController", "getAncState") { miLinkAncState() }
         hookBluetoothDeviceResult("com.miui.headset.runtime.AncBatteryController", "getBatteryLevelCache") { miLinkBatteryLevels() }
         hookBluetoothDeviceResult("com.miui.headset.runtime.AncBatteryController", "getHeadsetPropertyBlock") { batteryPercentForMiLink() }
+        hookBluetoothDeviceResult("com.miui.headset.runtime.AncBatteryController", "getFindRingState") { miLinkGameModeState() }
         hookStringAddressResult("com.miui.headset.runtime.AncBatteryController", "getSwitchState") { miLinkSwitchState() }
         hookAncStateBlock()
         spatialAudioHook.hookHeadsetRuntimeDisplay()
@@ -100,6 +110,8 @@ object MiLinkServiceHook : HookContext() {
         hookHeadsetInfoNoArg("component5") { miLinkAncState() }
         hookHeadsetInfoNoArg("getSwitchState") { miLinkSwitchState() }
         hookHeadsetInfoNoArg("component8") { miLinkSwitchState() }
+        hookHeadsetInfoNoArg("getFindRingState") { miLinkGameModeState() }
+        hookHeadsetInfoNoArg("component11") { miLinkGameModeState() }
     }
 
     internal fun hookBluetoothDeviceResult(className: String, methodName: String, result: () -> Any) {
@@ -182,6 +194,7 @@ object MiLinkServiceHook : HookContext() {
             addAction(OppoPodsAction.ACTION_PODS_DISCONNECTED)
             addAction(OppoPodsAction.ACTION_PODS_BATTERY_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_ANC_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED)
             addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
             addAction(OppoPodsAction.ACTION_CONTROL_YIELDED)
@@ -228,6 +241,13 @@ object MiLinkServiceHook : HookContext() {
                         currentAnc = intent.getIntExtra("status", currentAnc)
                         currentAddress?.let { knownOppoAddresses.add(it.uppercase()) }
                         saveState(context)
+                    }
+                    OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED -> {
+                        currentAddress = intent.getStringExtra("address") ?: currentAddress
+                        currentGameMode = intent.getBooleanExtra("enabled", currentGameMode)
+                        currentAddress?.let { knownOppoAddresses.add(it.uppercase()) }
+                        saveState(context)
+                        currentBluetoothDevice()?.let { notifyHeadsetPropertyChanged(lastAncBatteryController, it, 10) }
                     }
                     OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED -> {
                         currentAddress = intent.getStringExtra("address") ?: currentAddress
@@ -346,6 +366,15 @@ object MiLinkServiceHook : HookContext() {
         }
     }
 
+    private fun sendOppoGameMode(enabled: Boolean, fallbackContext: Context? = null) {
+        val ctx = fallbackContext ?: context ?: return
+        ctx.sendBroadcast(Intent(OppoPodsAction.ACTION_GAME_MODE_SET).apply {
+            putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        })
+    }
+
     internal fun sendOppoSpatialAudio(mode: Int, fallbackContext: Context? = null) {
         val ctx = fallbackContext ?: context ?: run {
             Log.w(TAG, "sendOppoSpatialAudio skipped: context is null mode=$mode")
@@ -428,6 +457,115 @@ object MiLinkServiceHook : HookContext() {
     internal fun spatialAudioPanelEnabled(): Boolean {
         runCatching { refreshConfig() }
         return panelCapabilities().spatialAudioSupported
+    }
+
+    private fun gameModePanelEnabled(): Boolean {
+        runCatching { refreshConfig() }
+        return ConfigManager.MILINK_CARD_GAME_MODE in ConfigManager.milinkCardFeatures() &&
+            oppoPanelCapabilities().gameModeSupported
+    }
+
+    /**
+     * OPPO-side capabilities for this earbud. Separate from [panelCapabilities], which answers
+     * the MOONDROP question; the two vendors' capability models are different types.
+     *
+     * The product id is preferred over the Bluetooth name because the model table is keyed on
+     * it: users rename earbuds freely, and a renamed bud would otherwise look like a model
+     * with no features and the game-mode card would never appear.
+     */
+    private fun oppoPanelCapabilities() = detectDeviceCapabilities(
+        context = context,
+        deviceName = backendDeviceName() ?: currentName.orEmpty(),
+        productId = runCatching { SessionRegistry.current().currentStatusSnapshot().productId }.getOrNull(),
+    )
+
+    private fun miLinkGameModeState(): Int {
+        loadState()
+        return if (!gameModePanelEnabled()) -1 else if (currentGameMode) 103 else 0
+    }
+
+    private fun hookGameModeCard() {
+        runCatching {
+            hookBefore(findMethod("com.miui.headset.runtime.AncBatteryController", "setFindRing", BluetoothDevice::class.java, Int::class.javaPrimitiveType!!)) {
+                val device = args[0] as? BluetoothDevice ?: return@hookBefore
+                if (!isOppoPod(device) || !gameModePanelEnabled()) return@hookBefore
+                lastAncBatteryController = instance
+                captureRuntimeContext(instance)
+                currentGameMode = (args[1] as? Int ?: 0) != 0
+                sendOppoGameMode(currentGameMode)
+                saveState(context)
+                notifyHeadsetPropertyChanged(instance, device, 10)
+                this.result = 100
+            }
+        }.onFailure { Log.w(TAG, "hook AncBatteryController.setFindRing game mode skipped", it) }
+
+        val synergyViewClass = listOf(
+            "com.miui.circulate.world.sticker.ui.SynergyView",
+            "com.miui.circulate.world.sticker.p067ui.SynergyView",
+        ).firstNotNullOfOrNull { runCatching { findClass(it) }.getOrNull() } ?: return
+        runCatching {
+            hookBefore(synergyViewClass.getDeclaredMethod("setTitle", Int::class.javaPrimitiveType!!).apply { isAccessible = true }) {
+                val view = instance as? View ?: return@hookBefore
+                val resId = args[0] as? Int ?: return@hookBefore
+                if (viewResourceName(view, view.id) != "mi_audio_ringing_view" || !gameModePanelEnabled()) return@hookBefore
+                val sourceName = viewResourceName(view, resId)
+                if (sourceName != "circulate_headset_control_audio_find_earphone" &&
+                    sourceName != "circulate_headset_control_audio_stop_find_earphone") return@hookBefore
+                setSynergyTitle(view, "游戏模式")
+                setSynergySubtitle(view, if (currentGameMode) "已开启" else "已关闭")
+                setSynergyIcon(view, loadGameModeIcon(view))
+                this.result = null
+            }
+        }.onFailure { Log.w(TAG, "hook SynergyView.setTitle game mode skipped", it) }
+    }
+
+    private fun currentBluetoothDevice(): BluetoothDevice? {
+        val address = currentAddress ?: return null
+        return runCatching { android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address) }.getOrNull()
+    }
+
+    private fun viewResourceName(view: View, id: Int): String? {
+        if (id == View.NO_ID) return null
+        return runCatching { view.resources.getResourceEntryName(id) }.getOrNull()
+    }
+
+    private fun setSynergyTitle(view: View, title: CharSequence) {
+        val method = view.javaClass.methods.firstOrNull {
+            it.name == "setTitle" && it.parameterTypes.contentEquals(arrayOf(CharSequence::class.java))
+        }
+        if (method != null) {
+            runCatching { method.invoke(view, title) }
+            return
+        }
+        findChildByName(view, "item_title")?.let { (it as? TextView)?.text = title }
+    }
+
+    private fun setSynergySubtitle(view: View, text: CharSequence) {
+        (findChildByName(view, "item_subtitle") as? TextView)?.apply {
+            this.text = text
+            visibility = View.VISIBLE
+        }
+    }
+
+    private fun setSynergyIcon(view: View, drawable: Drawable?) {
+        drawable ?: return
+        (findChildByName(view, "item_icon") as? ImageView)?.setImageDrawable(drawable)
+    }
+
+    private fun findChildByName(view: View, name: String): View? {
+        val packageName = runCatching { view.resources.getResourcePackageName(view.id) }
+            .getOrDefault(view.context.packageName)
+        val id = view.resources.getIdentifier(name, "id", packageName)
+        return id.takeIf { it != 0 }?.let(view::findViewById)
+    }
+
+    private fun loadGameModeIcon(view: View): Drawable? {
+        gameModeIcon?.let { return it }
+        return runCatching {
+            view.context.createPackageContext(BuildConfig.APPLICATION_ID, Context.CONTEXT_IGNORE_SECURITY)
+                .getDrawable(R.drawable.ic_game_mode)
+                ?.also { gameModeIcon = it }
+        }.getOrNull()
     }
 
     private fun panelCapabilities() = DeviceRegistry.detectDeviceCapabilities(
@@ -543,6 +681,7 @@ object MiLinkServiceHook : HookContext() {
             .putString("address", currentAddress)
             .putString("name", currentName)
             .putInt("anc", currentAnc)
+            .putBoolean("game_mode", currentGameMode)
             .putInt("spatial_audio_mode", currentSpatialAudioMode)
             .putInt("left_battery", currentBattery.left?.battery ?: 0)
             .putBoolean("left_charging", currentBattery.left?.isCharging == true)
@@ -561,6 +700,7 @@ object MiLinkServiceHook : HookContext() {
         currentAddress = prefs.getString("address", currentAddress)
         currentName = prefs.getString("name", currentName)
         currentAnc = prefs.getInt("anc", currentAnc)
+        currentGameMode = prefs.getBoolean("game_mode", currentGameMode)
         currentSpatialAudioMode = prefs.getInt("spatial_audio_mode", currentSpatialAudioMode)
             .coerceIn(ConfigManager.SPATIAL_AUDIO_OFF, ConfigManager.SPATIAL_AUDIO_HEAD_TRACKING)
         currentAddress?.let { knownOppoAddresses.add(it.uppercase()) }

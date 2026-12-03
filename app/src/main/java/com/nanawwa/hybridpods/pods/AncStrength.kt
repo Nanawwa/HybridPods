@@ -15,10 +15,23 @@ package com.nanawwa.hybridpods.pods
 object AncStrength {
     const val PREF_KEY_LAST_ANC_STRENGTH = "last_anc_strength_status"
 
+    /**
+     * The strengths this memory understands. Deliberately narrower than
+     * [isNoiseCancellation]: that one answers "is this any vendor's noise-cancellation
+     * flavour" for the shared button, while this remembers a MOONDROP tier across app
+     * restarts. OPPO's smart / light / medium / deep tiers are not reachable through the
+     * MOONDROP group button, so they are not stored as a remembered strength.
+     */
+    private val MOONDROP_STRENGTHS = setOf(
+        NoiseControlMode.NOISE_CANCELLATION,
+        NoiseControlMode.ADAPTIVE,
+        NoiseControlMode.NOISE_CANCELLATION_SMART,
+    )
+
     /** Interpret a stored status, keeping only valid ANC flavours. */
     fun fromStatus(status: Int): NoiseControlMode {
         val mode = ancModeFromUiStatus(status)
-        return if (mode.isNoiseCancellation()) mode else NoiseControlMode.NOISE_CANCELLATION
+        return if (mode in MOONDROP_STRENGTHS) mode else NoiseControlMode.NOISE_CANCELLATION
     }
 
     /** Status written for a fresh install. */

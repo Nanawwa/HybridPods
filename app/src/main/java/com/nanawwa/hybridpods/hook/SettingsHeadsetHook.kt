@@ -31,12 +31,13 @@ import java.util.WeakHashMap
 
 @SuppressLint("MissingPermission")
 object SettingsHeadsetHook : HookContext() {
-    private const val TAG = "HyperDrop-Settings"
+    private const val TAG = "HybridPods-Settings"
     const val ACTION_OPEN_BT_DEVICE_DETAILS = "com.nanawwa.hybridpods.action.OPEN_BT_DEVICE_DETAILS"
     const val EXTRA_DEVICE_ADDRESS = "device_address"
+    private const val SETTINGS_REFRESH_INTERVAL_MS = 3_000L
     private val MODULE_PACKAGE = BuildConfig.APPLICATION_ID
     private const val PUDDING_IMAGE_NAME = "builtin_img_box.png"
-    private const val PREFS_NAME = "hyperdrop_milink_state"
+    private const val PREFS_NAME = "hybridpods_milink_state"
     private val knownOppoAddresses = linkedSetOf<String>()
     private val batteryViews = WeakHashMap<Any, BluetoothDevice>()
     private val headsetFragments = WeakHashMap<Any, Boolean>()
@@ -54,6 +55,33 @@ object SettingsHeadsetHook : HookContext() {
     private var proxyGetDeviceConfigCalls = 0
     private var proxyGetCommonConfigCalls = 0
     private val refreshHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * The settings page does not push battery updates on its own schedule, so while a
+     * supported earbud's fragment is on screen the module refreshes it periodically. The
+     * loop stops itself when the fragment goes away, and [startPeriodicRefresh] is
+     * idempotent so both the create and the service-connected paths can call it.
+     */
+    private var refreshLoopStarted = false
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            if (headsetFragments.keys.any { isOppoFragment(it) }) {
+                requestBluetoothStatus("settings-periodic")
+                refreshHandler.postDelayed(this, SETTINGS_REFRESH_INTERVAL_MS)
+            } else {
+                refreshLoopStarted = false
+                Log.d(TAG, "settings periodic refresh stopped: no active fragment")
+            }
+        }
+    }
+
+    private fun startPeriodicRefresh() {
+        if (refreshLoopStarted) return
+        refreshLoopStarted = true
+        refreshHandler.removeCallbacks(refreshRunnable)
+        refreshHandler.postDelayed(refreshRunnable, SETTINGS_REFRESH_INTERVAL_MS)
+        Log.d(TAG, "settings periodic refresh started")
+    }
 
     override fun onHook() {
         hookDeviceDetailsBridge()
@@ -395,6 +423,7 @@ object SettingsHeadsetHook : HookContext() {
                 if (!isOppoFragment(instance)) return@hookAfter
                 instance?.let { headsetFragments[it] = true }
                 requestBluetoothStatus("fragment-create")
+                startPeriodicRefresh()
                 injectFragmentStatus(instance)
                 scheduleFragmentProductImagePatch(instance)
             }
@@ -406,6 +435,7 @@ object SettingsHeadsetHook : HookContext() {
                 if (!isOppoFragment(instance)) return@hookAfter
                 instance?.let { headsetFragments[it] = true }
                 requestBluetoothStatus("service-connected")
+                startPeriodicRefresh()
                 injectFragmentStatus(instance)
                 scheduleFragmentProductImagePatch(instance)
             }
