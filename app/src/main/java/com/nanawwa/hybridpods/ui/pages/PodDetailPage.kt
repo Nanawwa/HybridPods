@@ -42,6 +42,7 @@ import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.WearStatus
 import com.nanawwa.hybridpods.ui.components.AncSwitch
 import com.nanawwa.hybridpods.ui.components.PodStatus
+import com.nanawwa.hybridpods.device.AncModeOption
 import com.nanawwa.hybridpods.device.DeviceCapabilities
 import com.nanawwa.hybridpods.ui.ControlPendingState
 import com.nanawwa.hybridpods.ui.components.ExclusionStates
@@ -78,6 +79,13 @@ fun PodDetailPage(
     ancMode: NoiseControlMode,
     onAncModeChange: (NoiseControlMode) -> Unit,
     smartAncLevel: NoiseControlMode? = null,
+    /**
+     * The noise-cancellation strengths this earbud declares, shown as a tier row under the
+     * three mode buttons. MOONDROP profiles list their real tiers here (EDGE 2: basic,
+     * transparency, wind reduction, adaptive); an OPPO earbud uses its own button row and
+     * leaves this empty.
+     */
+    ancModes: List<AncModeOption> = emptyList(),
     transparencyVocalEnhancement: Boolean = false,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit = {},
     gameMode: Boolean = false,
@@ -231,6 +239,7 @@ fun PodDetailPage(
                     ancMode = ancMode,
                     onAncModeChange = onAncModeChange,
                     smartAncLevel = smartAncLevel,
+                    ancModes = ancModes,
                     transparencyVocalEnhancement = transparencyVocalEnhancement,
                     onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange,
                     gameMode = gameMode,
@@ -309,6 +318,7 @@ fun PodDetailPage(
             ancMode = ancMode,
             onAncModeChange = onAncModeChange,
             smartAncLevel = smartAncLevel,
+            ancModes = ancModes,
             transparencyVocalEnhancement = transparencyVocalEnhancement,
             onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange,
             gameMode = gameMode,
@@ -367,6 +377,7 @@ private fun LazyListScope.podControlItems(
     ancMode: NoiseControlMode,
     onAncModeChange: (NoiseControlMode) -> Unit,
     smartAncLevel: NoiseControlMode?,
+    ancModes: List<AncModeOption>,
     transparencyVocalEnhancement: Boolean,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
     gameMode: Boolean,
@@ -424,6 +435,7 @@ private fun LazyListScope.podControlItems(
                 ancStatus = ancMode,
                 onAncModeChange = onAncModeChange,
                 smartAncLevel = smartAncLevel,
+                ancModes = ancModes,
                 adaptiveModeEnabled = adaptiveModeEnabled,
                 transparencyVocalEnhancement = transparencyVocalEnhancement,
                 onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange

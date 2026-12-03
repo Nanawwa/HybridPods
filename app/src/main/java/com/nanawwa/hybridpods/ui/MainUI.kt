@@ -68,6 +68,7 @@ import com.nanawwa.hybridpods.pods.EqDevicePreset
 import com.nanawwa.hybridpods.pods.WearState
 import com.nanawwa.hybridpods.pods.WearStatus
 import com.nanawwa.hybridpods.pods.detectDeviceCapabilities
+import com.nanawwa.hybridpods.device.DeviceRegistry
 import com.nanawwa.hybridpods.ui.pages.AboutPage
 import com.nanawwa.hybridpods.ui.pages.ConnectionPopupSettingsPage
 import com.nanawwa.hybridpods.ui.popup.rememberConnectionPopupSettings
@@ -250,6 +251,25 @@ fun MainUI(
         deviceName = displayTitle,
         productId = productId.value.takeIf { earphoneAddresses.same(connectedDeviceAddress, detailDeviceAddress) },
     )
+
+    // The same earbud seen through the MOONDROP model: the two vendors' capability types are
+    // different, and the detail page needs both — OPPO's for game mode / Hi-Res / EQ, and
+    // MOONDROP's for gain / LED / prompt tone / head tracking / codecs / ANC tiers.
+    val moondropProfile = remember(displayTitle) { DeviceRegistry.profileFor(displayTitle) }
+    val moondropCapabilities = remember(displayTitle) {
+        runCatching {
+            DeviceRegistry.detectDeviceCapabilities(
+                deviceName = displayTitle,
+                adaptiveOverride = ConfigManager.adaptiveCapabilityOverride(),
+                spatialAudioOverride = ConfigManager.spatialAudioCapabilityOverride(),
+                spatialSoundSwitchOverride = ConfigManager.spatialSoundSwitchCapabilityOverride(),
+                ancImplementationOverride = ConfigManager.ancImplementationCapabilityOverride(),
+            )
+        }.getOrDefault(com.nanawwa.hybridpods.device.DeviceCapabilities.NONE)
+    }
+    // The tier row under the three ANC buttons comes from the profile (EDGE 2 declares basic,
+    // adaptive and wind reduction), not from the runtime capability snapshot.
+    val ancModes = remember(moondropProfile) { moondropProfile.capabilities.ancModes }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -948,6 +968,8 @@ fun MainUI(
                 spatialAudioSupported = displayCapabilities.spatialAudioSupported,
                 spatialSoundSupported = displayCapabilities.spatialSoundSwitchSupported,
                 adaptiveModeEnabled = displayCapabilities.adaptiveSupported,
+                moondropCapabilities = moondropCapabilities,
+                ancModes = ancModes,
                 earphonePrefs = visibleEarphones,
                 earphoneAddresses = earphoneAddresses,
                 waitingForAddresses = waitingForAddresses && bluetoothState.enabled,
