@@ -504,4 +504,6 @@
     <string name="bluetooth_audio_le_bitrate">%1$.1f kbps/声道</string>
     <string name="bluetooth_audio_le_target_bitrate">请求码率 %1$.1f kbps/声道</string>
     <string name="bluetooth_audio_lhdc_target_bitrate">目标 %1$s kbps</string>
+    <string name="peq_title">参数均衡 (PEQ)</string>
+    <string name="peq_summary">5 段均衡器，可导入官方调音社区</string>
 </resources>

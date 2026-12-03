@@ -505,4 +505,6 @@
     <string name="bluetooth_audio_le_bitrate">%1$.1f kbps/channel</string>
     <string name="bluetooth_audio_le_target_bitrate">Requested bitrate %1$.1f kbps/channel</string>
     <string name="bluetooth_audio_lhdc_target_bitrate">Target %1$s kbps</string>
+    <string name="peq_title">Parametric EQ (PEQ)</string>
+    <string name="peq_summary">5-band equaliser with the tuning community</string>
 </resources>

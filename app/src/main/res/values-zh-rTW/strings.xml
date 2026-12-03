@@ -181,4 +181,6 @@
     <string name="app_settings_entry_summary">開啟 HyperDrop 設定</string>
     <string name="system_headset_settings_entry">系統藍牙裝置設定</string>
     <string name="system_headset_settings_entry_summary">開啟 HyperOS 配對裝置頁（LHDC、低延遲、與本機音量同步）</string>
+    <string name="peq_title">參數等化 (PEQ)</string>
+    <string name="peq_summary">5 段等化器，可匯入官方調音社群</string>
 </resources>

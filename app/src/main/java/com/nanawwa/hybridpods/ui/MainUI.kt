@@ -68,6 +68,12 @@ import com.nanawwa.hybridpods.pods.EqDevicePreset
 import com.nanawwa.hybridpods.pods.WearState
 import com.nanawwa.hybridpods.pods.WearStatus
 import com.nanawwa.hybridpods.pods.detectDeviceCapabilities
+import com.nanawwa.hybridpods.peq.PeqCommunityCatalog
+import com.nanawwa.hybridpods.peq.PeqEditorPage
+import com.nanawwa.hybridpods.peq.PeqFavoriteStore
+import com.nanawwa.hybridpods.device.protocol.PeqBand
+import com.nanawwa.hybridpods.device.protocol.PeqReport
+import kotlin.math.roundToInt
 import com.nanawwa.hybridpods.device.DeviceRegistry
 import com.nanawwa.hybridpods.ui.pages.AboutPage
 import com.nanawwa.hybridpods.ui.pages.ConnectionPopupSettingsPage
@@ -112,6 +118,8 @@ sealed interface Screen : NavKey {
     data object About : Screen
     @Serializable
     data object Theme : Screen
+    @Serializable
+    data object PeqEditor : Screen
     @Serializable
     data object BehaviorSettings : Screen
     @Serializable
@@ -214,6 +222,10 @@ fun MainUI(
     val islandShowTimings = remember { mutableStateOf(appConfig.islandShowTimings) }
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
     val eqPreset = remember { mutableStateOf(-1) }
+
+    /** The live PEQ curve of the connected MOONDROP earbud; null until a read succeeds. */
+    val peqReport = remember { mutableStateOf<PeqReport.Bands?>(null) }
+    val peqFavoriteStore = remember { PeqFavoriteStore(context) }
     // MOONDROP control state, mirrored from the Bluetooth process. An OPPO earbud never
     // reports these actions, so the values stay at their defaults and the detail page
     // does not render any MOONDROP-only control.
@@ -477,6 +489,30 @@ fun MainUI(
                         spatialAudioMode.value = p1.getIntExtra("mode", ConfigManager.SPATIAL_AUDIO_OFF)
                     }
 
+                    OppoPodsAction.ACTION_PODS_PEQ_CHANGED -> {
+                        val available = p1.getBooleanExtra("available", false)
+                        val frequencies = p1.getIntArrayExtra("frequencies")
+                        val qs = p1.getFloatArrayExtra("qs")
+                        val gains = p1.getFloatArrayExtra("gains")
+                        peqReport.value = if (available && frequencies != null && qs != null && gains != null &&
+                            frequencies.size == qs.size && qs.size == gains.size
+                        ) {
+                            PeqReport.Bands(
+                                start = p1.getIntExtra("start", 0),
+                                end = p1.getIntExtra("end", frequencies.lastIndex.coerceAtLeast(0)),
+                                preGainDb = p1.getFloatExtra("pre_gain_db", 0f),
+                                bands = frequencies.indices.map { index ->
+                                    PeqBand(
+                                        frequencyHz = frequencies[index],
+                                        qRaw = (qs[index] * 4096f).roundToInt(),
+                                        gainRaw = (gains[index] * 60f).roundToInt(),
+                                    )
+                                },
+                            )
+                        } else {
+                            null
+                        }
+                    }
                     OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED -> {
                         eqPreset.value = p1.getIntExtra("preset", -1)
                         eqDevicePresets.value = runCatching {
@@ -670,6 +706,7 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_TRANSPARENCY_VOCAL_ENHANCEMENT_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED)
+                addAction(OppoPodsAction.ACTION_PODS_PEQ_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_GAIN_LEVEL_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_LED_STATE_CHANGED)
             addAction(OppoPodsAction.ACTION_PROMPT_TONE_CHANGED)
@@ -1141,6 +1178,8 @@ fun MainUI(
                 adaptiveModeEnabled = displayCapabilities.adaptiveSupported,
                 moondropCapabilities = moondropCapabilities,
                 pending = pending,
+                peqSupported = moondropCapabilities.peqSupported,
+                onOpenPeq = { backStack.add(Screen.PeqEditor) },
                 ancModes = ancModes,
                 gainLevel = gainLevel.value,
                 onGainLevelChange = { setGainLevel(it) },
@@ -1349,6 +1388,35 @@ fun MainUI(
                 onBack = { backStack.closeScreen(Screen.MiscellaneousSettings) },
             )
         }
+        entry<Screen.PeqEditor> {
+            PeqEditorPage(
+                onBack = { backStack.removeLastOrNull() },
+                communityModel = PeqCommunityCatalog.forDevice(displayTitle),
+                deviceBands = peqReport.value,
+                onRequestRead = {
+                    context.sendBroadcast(
+                        Intent(OppoPodsAction.ACTION_PEQ_QUERY).apply {
+                            setPackage("com.android.bluetooth")
+                            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        }
+                    )
+                },
+                onWrite = { bands, preGainDb ->
+                    context.sendBroadcast(
+                        Intent(OppoPodsAction.ACTION_PEQ_WRITE).apply {
+                            setPackage("com.android.bluetooth")
+                            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                            putExtra("frequencies", bands.map { it.frequencyHz }.toIntArray())
+                            putExtra("qs", bands.map { it.q }.toFloatArray())
+                            putExtra("gains", bands.map { it.gainDb }.toFloatArray())
+                            putExtra("pre_gain_db", preGainDb)
+                        }
+                    )
+                },
+                favoriteStore = peqFavoriteStore,
+            )
+        }
+
         entry<Screen.Theme> {
             ThemeSettingsPage(
                 themeMode = themeMode.value,

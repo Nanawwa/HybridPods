@@ -135,6 +135,8 @@ fun PodDetailPage(
     showSystemSettingsEntry: Boolean = false,
     onOpenSystemSettings: () -> Unit = {},
     controlsEnabled: Boolean = true,
+    peqSupported: Boolean = false,
+    onOpenPeq: () -> Unit = {},
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -280,6 +282,8 @@ fun PodDetailPage(
                     ldacEnabled = ldacEnabled,
                     onLdacChange = handleLdacChange,
                     capabilities = capabilities,
+                    peqSupported = peqSupported,
+                    onOpenPeq = onOpenPeq,
                     pending = pending,
                     showAppSettingsEntry = showAppSettingsEntry,
                     onOpenAppSettings = onOpenAppSettings,
@@ -359,6 +363,8 @@ fun PodDetailPage(
             ldacEnabled = ldacEnabled,
             onLdacChange = handleLdacChange,
             capabilities = capabilities,
+            peqSupported = peqSupported,
+            onOpenPeq = onOpenPeq,
             pending = pending,
             showAppSettingsEntry = showAppSettingsEntry,
             onOpenAppSettings = onOpenAppSettings,
@@ -399,6 +405,8 @@ private fun LazyListScope.podControlItems(
     onOpenEqualizer: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
     capabilities: DeviceCapabilities = DeviceCapabilities.NONE,
+    peqSupported: Boolean = false,
+    onOpenPeq: () -> Unit = {},
 ) {
     val spatialAudioValues = listOf(
         ConfigManager.SPATIAL_AUDIO_OFF,
@@ -556,6 +564,8 @@ private fun LazyListScope.moondropControlItems(
     showSystemSettingsEntry: Boolean,
     onOpenSystemSettings: () -> Unit,
     controlsEnabled: Boolean,
+    peqSupported: Boolean = false,
+    onOpenPeq: () -> Unit = {},
     bottomContentPadding: Dp
 ) {
     // A control is enabled when the session allows control AND it is not mid-operation.
@@ -647,6 +657,26 @@ private fun LazyListScope.moondropControlItems(
                         }
                     } else {
                         null
+                    },
+                )
+            }
+        }
+    }
+
+    // 4b. Parametric EQ — only the models that report PEQ (EDGE 2 so far) get an entry.
+    //     The editor reads and writes the whole band set, so this is a page, not a switch.
+    if (peqSupported) {
+        item {
+            Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                BasicComponent(
+                    title = stringResource(R.string.peq_title),
+                    summary = stringResource(R.string.peq_summary),
+                    onClick = onOpenPeq,
+                    endActions = {
+                        Icon(
+                            imageVector = MiuixIcons.Basic.ArrowRight,
+                            contentDescription = null,
+                        )
                     },
                 )
             }
