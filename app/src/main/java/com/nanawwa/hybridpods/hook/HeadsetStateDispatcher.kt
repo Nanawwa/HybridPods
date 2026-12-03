@@ -75,7 +75,7 @@ object HeadsetStateDispatcher : HookContext() {
                 registerAppRequestReceiver(adapterService)
             }
         }.onFailure {
-            Log.w("HyperDrop", "AdapterService.onCreate hook skipped", it)
+            Log.w("HybridPods", "AdapterService.onCreate hook skipped", it)
         }
 
         hookAfter(findMethodByParamCount("com.android.bluetooth.a2dp.A2dpService", "handleConnectionStateChanged", 3)) {
@@ -88,7 +88,7 @@ object HeadsetStateDispatcher : HookContext() {
             }
             a2dpService = instance
             handler.post {
-                Log.d("HyperDrop", "A2DP Connection State: $currState, isOppoPod ${isOppoPod(device)}")
+                Log.d("HybridPods", "A2DP Connection State: $currState, isOppoPod ${isOppoPod(device)}")
                 val context = instance as ContextWrapper
                 if (adapterService == null) {
                     adapterService = runCatching { getProfileAdapterService?.invoke(context) as? Context }.getOrNull()
@@ -141,7 +141,7 @@ object HeadsetStateDispatcher : HookContext() {
             val device = controlDevice(context, candidate) ?: continue
             val address = device.address
             if (!isOppoPod(device) || address in releasedByUser) continue
-            Log.d("HyperDrop", "connected earbud without session device=${device.name}/$address; starting one")
+            Log.d("HybridPods", "connected earbud without session device=${device.name}/$address; starting one")
             session.connectPod(context, device, prefs)
             return
         }
@@ -178,7 +178,7 @@ object HeadsetStateDispatcher : HookContext() {
                             val resolved = EarphoneAddresses.decode(listOf("${incoming.address}=${device.address}"))
                             publishAddressMappings(context, resolved)
                         }
-                        Log.d("HyperDrop", "connect request from app device=${device.name}/${device.address}")
+                        Log.d("HybridPods", "connect request from app device=${device.name}/${device.address}")
                         releasedByUser.remove(device.address)
                         SessionRegistry.current().connectPod(context, device, prefs, appRequested = true)
                     }
@@ -190,7 +190,7 @@ object HeadsetStateDispatcher : HookContext() {
                         } else {
                             controlDevice(context, incoming) ?: return
                         }
-                        Log.d("HyperDrop", "disconnect request from app device=${device.name}/${device.address}")
+                        Log.d("HybridPods", "disconnect request from app device=${device.name}/${device.address}")
                         releasedByUser.add(device.address)
                         if (session.isTracking(device)) {
                             session.disconnectedPod(context, device)

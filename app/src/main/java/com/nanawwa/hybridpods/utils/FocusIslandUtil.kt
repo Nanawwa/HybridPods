@@ -32,7 +32,7 @@ import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
  */
 @SuppressLint("WrongConstant")
 object FocusIslandUtil {
-    private const val TAG = "HyperDrop-FocusIsland"
+    private const val TAG = "HybridPods-FocusIsland"
     private const val CHANNEL_ID = "hyperdrop_focus_island_v2"
     private const val CHANNEL_NAME = "HyperDrop Focus Island"
     private const val NOTIFICATION_ID = 10086

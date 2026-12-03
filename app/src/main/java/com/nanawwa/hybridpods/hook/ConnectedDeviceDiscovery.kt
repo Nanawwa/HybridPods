@@ -23,7 +23,7 @@ internal object ConnectedDeviceDiscovery {
             method.isAccessible = true
             (method.invoke(a2dpService) as? List<*>)?.filterIsInstance<BluetoothDevice>() ?: emptyList()
         }.getOrElse {
-            Log.w("HyperDrop", "A2dpService.getConnectedDevices unavailable", it)
+            Log.w("HybridPods", "A2dpService.getConnectedDevices unavailable", it)
             emptyList()
         }
     }

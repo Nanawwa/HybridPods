@@ -25,7 +25,7 @@ object DeviceCardHook : HookContext() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == OppoPodsAction.ACTION_PODS_MAC_RECEIVED) {
                     mac = intent.getStringExtra("mac").orEmpty()
-                    Log.i("HyperDrop", "received mac $mac")
+                    Log.i("HybridPods", "received mac $mac")
                 }
             }
         }
@@ -87,7 +87,7 @@ object DeviceCardHook : HookContext() {
                 result = null
             }
 
-            Log.i("HyperDrop", "performClicked $id mac $mac")
+            Log.i("HybridPods", "performClicked $id mac $mac")
         }
     }
 }

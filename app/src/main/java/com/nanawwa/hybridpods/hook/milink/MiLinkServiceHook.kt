@@ -28,7 +28,7 @@ import com.nanawwa.hybridpods.utils.miuiStrongToast.data.PodParams
 
 @SuppressLint("MissingPermission")
 object MiLinkServiceHook : HookContext() {
-    internal const val TAG = "HyperDrop-MiLink"
+    internal const val TAG = "HybridPods-MiLink"
     private const val PREFS_NAME = "hyperdrop_milink_state"
     private val knownOppoAddresses = linkedSetOf<String>()
     internal var context: Context? = null

@@ -21,7 +21,7 @@ import javax.crypto.spec.SecretKeySpec
 /** Downloads the 2D control package from HeyMelody and reads its declared images. */
 internal class HeyMelodyArtworkClient(private val network: Network) {
     private companion object {
-        private const val TAG = "OppoPods-ArtworkApi"
+        private const val TAG = "HybridPods-ArtworkApi"
         private const val API_HOST = "iot-earbuds-cn.heytapmobi.com"
         private const val API_BASE = "https://$API_HOST/"
         private const val APP_KEY = "&*%earphone-OP7u3423**%$"

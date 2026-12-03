@@ -60,7 +60,7 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
-private const val TAG = "HyperDrop-DeviceSession"
+private const val TAG = "HybridPods-DeviceSession"
 private const val AUTO_RECONNECT_DELAY_MS = 120_000L
 // Safety net for a missed ACTION_PODS_UI_CLOSED. The UI is what really decides active
 // state; a long window keeps status echoes flowing while the earbuds page stays open

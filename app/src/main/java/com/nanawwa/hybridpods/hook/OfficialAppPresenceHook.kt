@@ -20,7 +20,7 @@ import com.nanawwa.hybridpods.utils.miuiStrongToast.data.OppoPodsAction
  */
 class OfficialAppPresenceHook : HookContext() {
     companion object {
-        private const val TAG = "HyperDrop-OfficialAppPresence"
+        private const val TAG = "HybridPods-OfficialAppPresence"
     }
 
     @Volatile

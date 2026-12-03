@@ -14,7 +14,7 @@ object SystemUIPluginHook : HookContext() {
                     "get"
                 ) as ClassLoader
                 if (pluginLoaderClassLoader != clsLoader) {
-                    Log.i("HyperDrop", "[loadPlugin] initDeviceCardHook")
+                    Log.i("HybridPods", "[loadPlugin] initDeviceCardHook")
                     pluginLoaderClassLoader = clsLoader
                     initDeviceCardHook()
                 }

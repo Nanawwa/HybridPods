@@ -37,7 +37,7 @@ class CalibrationEngine(
     private val onStateChanged: (CalibrationState) -> Unit = {},
 ) {
     companion object {
-        private const val TAG = "OppoPods-Calibration"
+        private const val TAG = "HybridPods-Calibration"
         private const val WEAR_TIMEOUT_MS = 2_500L
         private const val FIT_TIMEOUT_MS = 16_000L
         private const val EAR_SCAN_TIMEOUT_MS = 20_000L

@@ -62,7 +62,7 @@ object MiBluetoothToastHook : HookContext() {
             val miheadset_notification_RightEar = context.resources.getIdentifier("miheadset_notification_RightEar", "string", "com.xiaomi.bluetooth")
             val system_notification_accent_color = context.resources.getIdentifier("system_notification_accent_color", "color", "android")
             if (bluetoothDevice == null) {
-                Log.e("HyperDrop", "createPodsNotification: btDevice null")
+                Log.e("HybridPods", "createPodsNotification: btDevice null")
                 return
             }
             try {
@@ -114,7 +114,7 @@ object MiBluetoothToastHook : HookContext() {
                 val headsetBitmap = PodImageLoader.loadBoxBitmap(context, prefs, address)
                     ?: BitmapFactory.decodeResource(moduleContext.resources, R.drawable.img_box)
                 if (headsetBitmap == null) {
-                    Log.e("HyperDrop", "createPodsNotification: headset bitmap null")
+                    Log.e("HybridPods", "createPodsNotification: headset bitmap null")
                     return
                 }
                 val headsetIcon = Icon.createWithBitmap(headsetBitmap)
@@ -260,7 +260,7 @@ object MiBluetoothToastHook : HookContext() {
                         }
                     }
                 }
-                Log.d("HyperDrop", "focus param: ${focusExtras?.getString("miui.focus.param")}")
+                Log.d("HybridPods", "focus param: ${focusExtras?.getString("miui.focus.param")}")
                 notificationManager.notify(
                     "BTHeadset$address",
                     10003,
@@ -286,7 +286,7 @@ object MiBluetoothToastHook : HookContext() {
                 // carrier floated via notify(), while notifyAsUser(UserHandle.ALL)
                 // never floated on HyperOS phones.
             } catch (e: Exception) {
-                Log.e("HyperDrop", "Failed to create Pod Notification", e)
+                Log.e("HybridPods", "Failed to create Pod Notification", e)
             }
         }
 
@@ -301,7 +301,7 @@ object MiBluetoothToastHook : HookContext() {
                     notificationManager.cancel("BTHeadset$address", 10003)
                 }
             } catch (e: Exception) {
-                Log.e("HyperDrop", "Failed to cancel Pod Notification!", e)
+                Log.e("HybridPods", "Failed to cancel Pod Notification!", e)
             }
         }
 
@@ -350,7 +350,7 @@ object MiBluetoothToastHook : HookContext() {
                             if (!activeAddresses.contains(address)) return@Runnable
                             val cached = notificationCache[address] ?: return@Runnable
                             val ctx = bridgeContext ?: return@Runnable
-                            Log.d("HyperDrop", "restore notification after swipe address=$address")
+                            Log.d("HybridPods", "restore notification after swipe address=$address")
                             createPodsNotification(
                                 cached.first,
                                 ctx,
@@ -426,10 +426,10 @@ object MiBluetoothToastHook : HookContext() {
                 bridgeReceiverRegistered = true
                 bridgeContext = ctx
                 Log.d("HyperDrop-Island", "bridge receiver registered package=${ctx.packageName}")
-                Log.d("HyperDrop", "Xiaomi Bluetooth island receiver registered")
+                Log.d("HybridPods", "Xiaomi Bluetooth island receiver registered")
             }.onFailure {
                 Log.e("HyperDrop-Island", "bridge receiver register failed", it)
-                Log.e("HyperDrop", "Xiaomi Bluetooth island receiver register failed", it)
+                Log.e("HybridPods", "Xiaomi Bluetooth island receiver register failed", it)
             }
         }
 
@@ -438,7 +438,7 @@ object MiBluetoothToastHook : HookContext() {
             hookAfter(findMethod("android.app.Instrumentation", "callApplicationOnCreate", Application::class.java)) {
                 ensureBridgeReceiver(args[0] as? Context)
             }
-        }.onFailure { Log.w("HyperDrop", "Instrumentation application hook unavailable", it) }
+        }.onFailure { Log.w("HybridPods", "Instrumentation application hook unavailable", it) }
 
         // Fallback for already-running Xiaomi Bluetooth processes and for vendor variants.
         runCatching {
@@ -450,7 +450,7 @@ object MiBluetoothToastHook : HookContext() {
                         ensureBridgeReceiver(runCatching { getObjectField(instance, "mContext") as? Context }.getOrNull())
                     }
                 }
-        }.onFailure { Log.w("HyperDrop", "MiuiBluetoothNotification constructor hooks unavailable", it) }
+        }.onFailure { Log.w("HybridPods", "MiuiBluetoothNotification constructor hooks unavailable", it) }
     }
 
     private fun Int.floorMod(divisor: Int): Int = ((this % divisor) + divisor) % divisor

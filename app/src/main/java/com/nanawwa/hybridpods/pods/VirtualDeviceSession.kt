@@ -37,7 +37,7 @@ object VirtualDeviceSession {
         RfcommLog.setSource("app")
     }
 
-    private const val TAG = "HyperDrop-VirtualSession"
+    private const val TAG = "HybridPods-VirtualSession"
     private const val CONNECT_DELAY_MS = 450L
 
     private val mainHandler = Handler(Looper.getMainLooper())

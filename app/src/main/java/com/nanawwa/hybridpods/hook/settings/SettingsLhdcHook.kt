@@ -28,7 +28,7 @@ import com.nanawwa.hybridpods.hook.getObjectField
  */
 @SuppressLint("MissingPermission")
 object SettingsLhdcHook : HookContext() {
-    private const val TAG = "OppoPods-Lhdc"
+    private const val TAG = "HybridPods-Lhdc"
     private const val CACHED_DEVICE = "com.android.settingslib.bluetooth.CachedBluetoothDevice"
     private const val DETAILS_FRAGMENT = "com.android.settings.bluetooth.DeviceProfilesSettings"
 

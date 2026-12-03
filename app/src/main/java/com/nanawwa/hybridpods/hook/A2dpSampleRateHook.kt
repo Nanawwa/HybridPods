@@ -553,7 +553,7 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
     }
 
     private companion object {
-        const val TAG = "OppoPods-A2dp"
+        const val TAG = "HybridPods-A2dp"
         const val ADAPTER_SERVICE = "com.android.bluetooth.btservice.AdapterService"
         const val SERVICE = "com.android.bluetooth.a2dp.A2dpService"
         const val MAX_ATTEMPTS = 5

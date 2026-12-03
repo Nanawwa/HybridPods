@@ -30,7 +30,7 @@ internal fun queryConnectedEarphones(
                 val devices = try {
                     proxy.connectedDevices
                 } catch (error: SecurityException) {
-                    Log.w("OppoPods", "Could not read connected Bluetooth devices", error)
+                    Log.w("HybridPods", "Could not read connected Bluetooth devices", error)
                     emptyList()
                 } finally {
                     adapter.closeProfileProxy(profile, proxy)

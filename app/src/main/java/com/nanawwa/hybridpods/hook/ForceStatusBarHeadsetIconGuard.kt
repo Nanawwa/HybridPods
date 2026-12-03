@@ -35,7 +35,7 @@ import com.nanawwa.hybridpods.utils.miuiStrongToast.data.OppoPodsAction
  * `BluetoothManager.getConnectedDevices` 实时查询（覆盖模块在已连接之后才生效的场景）。
  */
 object ForceStatusBarHeadsetIconGuard : HookContext() {
-    private const val TAG = "OppoPods-HeadsetIcon"
+    private const val TAG = "HybridPods-HeadsetIcon"
     private const val HEADSET_ICON_SLOT = "wireless_headset"
     private const val ACTION_HEADSET_STATE = "android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED"
     private const val ACTION_A2DP_STATE = "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED"
