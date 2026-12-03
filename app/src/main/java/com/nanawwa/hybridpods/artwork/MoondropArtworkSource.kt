@@ -34,10 +34,19 @@ internal object MoondropArtworkSource {
      * (letters, digits, `-`, `_`). Metadata files (`<key>.json`) are not blobs.
      */
     fun isCacheBlobName(name: String): Boolean {
-        if (name.length < 16) return false
-        if (name.contains('.')) return false
-        return name.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        if (name.length >= 16 && !name.contains('.') &&
+            name.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        ) return true
+
+        // Current MOONDROP cache entries can also use UUID names with an image suffix.
+        val extension = IMAGE_SUFFIXES.firstOrNull { name.endsWith(it, ignoreCase = true) } ?: return false
+        val key = name.removeSuffix(extension)
+        return key.matches(Regex("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
     }
+
+    /** Anonymous cache images are never safe to offer as product artwork. */
+    fun isVerifiedProductCacheEntry(name: String, url: String?): Boolean =
+        isCacheBlobName(name) && looksLikeProductImageUrl(url)
 
     /**
      * Whether a cached URL is worth showing as a product picture. The official app also caches

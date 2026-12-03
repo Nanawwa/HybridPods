@@ -26,6 +26,8 @@ class MoondropArtworkSourceTest {
         // Metadata and named files are not blobs.
         assertFalse(MoondropArtworkSource.isCacheBlobName("$cacheKey.json"))
         assertFalse(MoondropArtworkSource.isCacheBlobName("edge2.png"))
+        assertTrue(MoondropArtworkSource.isCacheBlobName("7fe1b031-ef08-11f1-a403-1dba4fd5758b.png"))
+        assertFalse(MoondropArtworkSource.isCacheBlobName("7fe1b031-ef08-11f1-a403-1dba4fd5758b.txt"))
         assertFalse(MoondropArtworkSource.isCacheBlobName("short"))
         assertFalse(MoondropArtworkSource.isCacheBlobName("has space in the name 12345"))
         assertFalse(MoondropArtworkSource.isCacheBlobName("sub/dir/keykeykeykeykey"))
@@ -42,6 +44,30 @@ class MoondropArtworkSourceTest {
         assertFalse(MoondropArtworkSource.looksLikeProductImageUrl("https://cdn.moondroplab.tech/api/v1/products/all"))
         assertFalse(MoondropArtworkSource.looksLikeProductImageUrl(null))
         assertFalse(MoondropArtworkSource.looksLikeProductImageUrl(""))
+    }
+
+    @Test
+    fun cacheImageRequiresVerifiedProductUrl() {
+        val uuidImage = "7fe1b031-ef08-11f1-a403-1dba4fd5758b.png"
+        assertTrue(
+            MoondropArtworkSource.isVerifiedProductCacheEntry(
+                uuidImage,
+                "https://cdn.moondroplab.tech/products/EDGE2.png",
+            ),
+        )
+        assertFalse(MoondropArtworkSource.isVerifiedProductCacheEntry(uuidImage, null))
+        assertFalse(
+            MoondropArtworkSource.isVerifiedProductCacheEntry(
+                uuidImage,
+                "https://cdn.moondroplab.tech/wallpapers/forest.png",
+            ),
+        )
+        assertFalse(
+            MoondropArtworkSource.isVerifiedProductCacheEntry(
+                "forest-wallpaper.png",
+                "https://cdn.moondroplab.tech/products/EDGE2.png",
+            ),
+        )
     }
 
     @Test
