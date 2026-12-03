@@ -506,5 +506,16 @@
     <string name="bluetooth_audio_le_target_bitrate">Requested bitrate %1$.1f kbps/channel</string>
     <string name="bluetooth_audio_lhdc_target_bitrate">Target %1$s kbps</string>
     <string name="peq_title">Parametric EQ (PEQ)</string>
-    <string name="peq_summary">5-band equaliser with the tuning community</string>
+    <string name="peq_summary">5-band equaliser</string>
+    <string name="peq_pre_gain">Pre-gain</string>
+    <string name="peq_gain">Gain</string>
+    <string name="peq_q">Q factor</string>
+    <string name="peq_band_title">Band %1$d · %2$d Hz</string>
+    <string name="peq_apply">Apply</string>
+    <string name="peq_apply_dirty">Apply changes</string>
+    <string name="peq_reload">Read again</string>
+    <string name="peq_dirty_hint">You have changes that have not been applied yet</string>
+    <string name="peq_reading">Reading the device curve…</string>
+    <string name="peq_no_response">The device did not answer. It may not support parametric EQ.</string>
+    <string name="peq_unsupported">This device does not support parametric EQ</string>
 </resources>

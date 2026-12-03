@@ -43,13 +43,23 @@ object DeviceModels {
 
     // ---- Shared wire descriptors ---------------------------------------------------
 
+    /**
+     * The label for one ANC strength tab.
+     *
+     * The strength row lists only noise-cancellation flavours, so each one names its own
+     * strength: "Basic" for plain ANC, then the flavour names. OFF and TRANSPARENCY are driven
+     * by the three buttons above the row and never reach it, but they keep labels for any
+     * caller that maps the full mode set.
+     */
     private fun labelFor(mode: NoiseControlMode): Int = when (mode) {
         NoiseControlMode.OFF -> R.string.off
-        NoiseControlMode.NOISE_CANCELLATION -> R.string.noise_cancellation_title
+        NoiseControlMode.NOISE_CANCELLATION -> R.string.pudding_anc_basic
         NoiseControlMode.TRANSPARENCY -> R.string.transparency_title
         NoiseControlMode.ADAPTIVE -> R.string.pudding_anc_adaptive
         NoiseControlMode.NOISE_CANCELLATION_SMART -> R.string.pudding_anc_wind
-        else -> R.string.noise_cancellation_title
+        NoiseControlMode.NOISE_CANCELLATION_LIGHT -> R.string.noise_cancellation_light
+        NoiseControlMode.NOISE_CANCELLATION_MEDIUM -> R.string.noise_cancellation_medium
+        NoiseControlMode.NOISE_CANCELLATION_DEEP -> R.string.noise_cancellation_deep
     }
 
     private fun uiStatus(mode: NoiseControlMode): Int = when (mode) {

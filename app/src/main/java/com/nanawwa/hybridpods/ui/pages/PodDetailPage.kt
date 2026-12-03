@@ -43,6 +43,7 @@ import com.nanawwa.hybridpods.pods.WearStatus
 import com.nanawwa.hybridpods.ui.components.AncSwitch
 import com.nanawwa.hybridpods.ui.components.PodStatus
 import com.nanawwa.hybridpods.device.AncModeOption
+import com.nanawwa.hybridpods.device.BatteryForm
 import com.nanawwa.hybridpods.device.DeviceCapabilities
 import com.nanawwa.hybridpods.ui.ControlPendingState
 import com.nanawwa.hybridpods.ui.components.ExclusionStates
@@ -137,6 +138,8 @@ fun PodDetailPage(
     controlsEnabled: Boolean = true,
     peqSupported: Boolean = false,
     onOpenPeq: () -> Unit = {},
+    /** How many battery cells this earbud reports; a headband has one, not three. */
+    batteryForm: BatteryForm = BatteryForm.TWS_THREE_WAY,
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -284,6 +287,7 @@ fun PodDetailPage(
                     capabilities = capabilities,
                     peqSupported = peqSupported,
                     onOpenPeq = onOpenPeq,
+                    batteryForm = batteryForm,
                     pending = pending,
                     showAppSettingsEntry = showAppSettingsEntry,
                     onOpenAppSettings = onOpenAppSettings,
@@ -365,6 +369,7 @@ fun PodDetailPage(
             capabilities = capabilities,
             peqSupported = peqSupported,
             onOpenPeq = onOpenPeq,
+            batteryForm = batteryForm,
             pending = pending,
             showAppSettingsEntry = showAppSettingsEntry,
             onOpenAppSettings = onOpenAppSettings,
@@ -407,6 +412,7 @@ private fun LazyListScope.podControlItems(
     capabilities: DeviceCapabilities = DeviceCapabilities.NONE,
     peqSupported: Boolean = false,
     onOpenPeq: () -> Unit = {},
+    batteryForm: BatteryForm = BatteryForm.TWS_THREE_WAY,
 ) {
     val spatialAudioValues = listOf(
         ConfigManager.SPATIAL_AUDIO_OFF,
@@ -422,6 +428,7 @@ private fun LazyListScope.podControlItems(
                 PodStatus(
                     batteryParams = batteryParams,
                     wearStatus = wearStatus,
+                    batteryForm = batteryForm,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
                 )
             } else {
@@ -566,6 +573,7 @@ private fun LazyListScope.moondropControlItems(
     controlsEnabled: Boolean,
     peqSupported: Boolean = false,
     onOpenPeq: () -> Unit = {},
+    batteryForm: BatteryForm = BatteryForm.TWS_THREE_WAY,
     bottomContentPadding: Dp
 ) {
     // A control is enabled when the session allows control AND it is not mid-operation.

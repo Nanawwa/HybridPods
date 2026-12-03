@@ -1180,6 +1180,7 @@ fun MainUI(
                 pending = pending,
                 peqSupported = moondropCapabilities.peqSupported,
                 onOpenPeq = { backStack.add(Screen.PeqEditor) },
+                batteryForm = moondropProfile.capabilities.batteryForm,
                 ancModes = ancModes,
                 gainLevel = gainLevel.value,
                 onGainLevelChange = { setGainLevel(it) },

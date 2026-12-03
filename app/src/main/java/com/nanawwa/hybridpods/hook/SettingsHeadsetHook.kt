@@ -24,6 +24,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.nanawwa.hybridpods.BuildConfig
 import com.nanawwa.hybridpods.device.DeviceRegistry
+import com.nanawwa.hybridpods.pods.NoiseControlMode
+import com.nanawwa.hybridpods.pods.toUiStatus
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.OppoPodsAction
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.PodParams
@@ -620,9 +622,17 @@ object SettingsHeadsetHook : HookContext() {
     }
 
 
+    /**
+     * The overlaid ANC strength row, plus the modes it was built for.
+     *
+     * [modes] is what the connected earbud actually declares, in display order. Keeping it on
+     * the UI object means the click handler and the selection highlight both read the same
+     * list the labels were built from, instead of assuming one model's three tiers.
+     */
     private data class PuddingAncUi(
         val controlRow: LinearLayout,
         val labels: List<TextView>,
+        val modes: List<NoiseControlMode>,
         val hiddenFrameworkViews: List<View>,
     )
 
@@ -742,7 +752,7 @@ object SettingsHeadsetHook : HookContext() {
             } else {
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))
             }
-            val titles = listOf("基础", "自适应", "抗风噪")
+            val titles = ancTierLabels()
             titles.forEachIndexed { index, title ->
                 addView(TextView(context).apply {
                     text = title
@@ -758,21 +768,54 @@ object SettingsHeadsetHook : HookContext() {
         }
 
         val customLabels = (0 until row.childCount).mapNotNull { row.getChildAt(it) as? TextView }
-        if (customLabels.size != 3) return
+        val tiers = ancTierModes()
+        if (customLabels.size != tiers.size) return
 
         val hidden = (frameworkLabelViews + listOfNotNull(frameworkSlider)).distinct()
-        val ui = PuddingAncUi(row, customLabels, hidden)
+        val ui = PuddingAncUi(row, customLabels, tiers, hidden)
         puddingAncUi[fragment] = ui
         updatePuddingThreeModeUi(fragment, ui)
         Log.d(TAG, "installed native-page PUDDING 3-segment ANC control hiddenFramework=${hidden.map { it.javaClass.simpleName }}")
     }
 
-    private fun selectPuddingAncLevel(fragment: Any?, index: Int) {
-        val mode = when (index.coerceIn(0, 2)) {
-            0 -> 2 // BASIC
-            1 -> 4 // ADAPTIVE
-            else -> 5 // WIND_REDUCTION
+    /**
+     * The noise-cancellation tiers the connected earbud declares, in display order.
+     *
+     * This replaces a hardcoded PUDDING list: the settings page is one overlay for every
+     * MOONDROP model, and a PUDDING three-tier row laid over EDGE 2's four tiers both hid a
+     * real tier and highlighted the wrong one. The profile is the only thing that knows what
+     * the earbud has, so it drives the row.
+     */
+    private fun ancTierModes(): List<NoiseControlMode> {
+        val name = runCatching { currentName }.getOrNull().orEmpty()
+        val declared = DeviceRegistry.profileFor(name).capabilities.ancModes.map { it.mode }
+        return declared.ifEmpty {
+            listOf(
+                NoiseControlMode.NOISE_CANCELLATION,
+                NoiseControlMode.NOISE_CANCELLATION_SMART,
+                NoiseControlMode.ADAPTIVE,
+            )
         }
+    }
+
+    /** The localised labels for [ancTierModes], taken from each option's string resource. */
+    private fun ancTierLabels(): List<String> {
+        val ctx = context ?: return emptyList()
+        val name = runCatching { currentName }.getOrNull().orEmpty()
+        val options = DeviceRegistry.profileFor(name).capabilities.ancModes
+        if (options.isEmpty()) {
+            return listOf("基础", "抗风噪", "自适应")
+        }
+        return options.map { runCatching { ctx.getString(it.labelRes) }.getOrDefault("") }
+    }
+
+    private fun selectPuddingAncLevel(fragment: Any?, index: Int) {
+        // Read the tier list this row was actually built with; an index past its end means the
+        // row is stale for the current earbud and must be rebuilt rather than guessing.
+        val tiers = puddingAncUi[fragment]?.modes ?: ancTierModes()
+        val tier = tiers.getOrNull(index) ?: return
+        // currentAnc and both senders speak the shared UI status integer, not the enum.
+        val mode = tier.toUiStatus()
         currentAnc = mode
         sendOppoAnc(mode)
         sendAncChanged(mode)
@@ -786,13 +829,10 @@ object SettingsHeadsetHook : HookContext() {
 
     private fun updatePuddingThreeModeUi(fragment: Any?, ui: PuddingAncUi) {
         ui.hiddenFrameworkViews.forEach { it.visibility = View.GONE }
-        val selected = when (currentAnc) {
-            2 -> 0
-            4 -> 1
-            5 -> 2
-            else -> 1
-        }
-        val active = currentAnc == 2 || currentAnc == 4 || currentAnc == 5
+        // Highlight the tier the earbud is actually in; fall back to the first one so the row
+        // never shows "nothing selected" while a noise-cancellation flavour is active.
+        val selected = ui.modes.indexOfFirst { it.toUiStatus() == currentAnc }.takeIf { it >= 0 } ?: 0
+        val active = currentAnc in ui.modes.map { it.toUiStatus() }
         ui.controlRow.visibility = if (active) View.VISIBLE else View.GONE
 
         val colors = ui.controlRow.context.obtainStyledAttributes(

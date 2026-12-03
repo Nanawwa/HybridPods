@@ -42,6 +42,7 @@ import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.artwork.EarphonePref
 import com.nanawwa.hybridpods.bluetooth.EarphoneAddresses
 import com.nanawwa.hybridpods.device.AncModeOption
+import com.nanawwa.hybridpods.device.BatteryForm
 import com.nanawwa.hybridpods.device.DeviceCapabilities
 import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.WearStatus
@@ -147,6 +148,7 @@ internal fun MainTabsScaffold(
     pending: ControlPendingState? = null,
     peqSupported: Boolean = false,
     onOpenPeq: () -> Unit = {},
+    batteryForm: BatteryForm = BatteryForm.TWS_THREE_WAY,
     controlsEnabled: Boolean = true,
     earphonePrefs: List<EarphonePref>,
     earphoneAddresses: EarphoneAddresses,
@@ -290,6 +292,7 @@ internal fun MainTabsScaffold(
                     pending = pending,
                     peqSupported = peqSupported,
                     onOpenPeq = onOpenPeq,
+                    batteryForm = batteryForm,
                     ancModes = ancModes,
                     gainLevel = gainLevel,
                     onGainLevelChange = onGainLevelChange,
@@ -477,6 +480,7 @@ private fun EarphonesTabShell(
     pending: ControlPendingState? = null,
     peqSupported: Boolean = false,
     onOpenPeq: () -> Unit = {},
+    batteryForm: BatteryForm = BatteryForm.TWS_THREE_WAY,
     controlsEnabled: Boolean = true,
     boxImagePath: String?,
     modelFile: File?,
@@ -635,6 +639,7 @@ private fun EarphonesTabShell(
                     controlsEnabled = controlsEnabled,
                     peqSupported = peqSupported,
                     onOpenPeq = onOpenPeq,
+                    batteryForm = batteryForm,
                 )
                 EarphonesPage.AddDevice -> DevicePickerPage(
                     modifier = pageModifier,

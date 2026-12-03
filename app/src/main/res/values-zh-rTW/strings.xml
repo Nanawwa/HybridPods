@@ -182,5 +182,16 @@
     <string name="system_headset_settings_entry">系統藍牙裝置設定</string>
     <string name="system_headset_settings_entry_summary">開啟 HyperOS 配對裝置頁（LHDC、低延遲、與本機音量同步）</string>
     <string name="peq_title">參數等化 (PEQ)</string>
-    <string name="peq_summary">5 段等化器，可匯入官方調音社群</string>
+    <string name="peq_summary">5 段等化器</string>
+    <string name="peq_pre_gain">總增益</string>
+    <string name="peq_gain">增益</string>
+    <string name="peq_q">Q 值</string>
+    <string name="peq_band_title">第 %1$d 段 · %2$d Hz</string>
+    <string name="peq_apply">套用</string>
+    <string name="peq_apply_dirty">套用變更</string>
+    <string name="peq_reload">重新讀取</string>
+    <string name="peq_dirty_hint">有尚未套用的變更</string>
+    <string name="peq_reading">正在讀取裝置曲線…</string>
+    <string name="peq_no_response">裝置沒有回應，可能不支援參數等化。</string>
+    <string name="peq_unsupported">此裝置不支援參數等化</string>
 </resources>

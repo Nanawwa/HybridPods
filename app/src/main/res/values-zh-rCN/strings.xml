@@ -505,5 +505,16 @@
     <string name="bluetooth_audio_le_target_bitrate">请求码率 %1$.1f kbps/声道</string>
     <string name="bluetooth_audio_lhdc_target_bitrate">目标 %1$s kbps</string>
     <string name="peq_title">参数均衡 (PEQ)</string>
-    <string name="peq_summary">5 段均衡器，可导入官方调音社区</string>
+    <string name="peq_summary">5 段均衡器</string>
+    <string name="peq_pre_gain">总增益</string>
+    <string name="peq_gain">增益</string>
+    <string name="peq_q">Q 值</string>
+    <string name="peq_band_title">第 %1$d 段 · %2$d Hz</string>
+    <string name="peq_apply">应用</string>
+    <string name="peq_apply_dirty">应用修改</string>
+    <string name="peq_reload">重新读取</string>
+    <string name="peq_dirty_hint">有未应用的改动</string>
+    <string name="peq_reading">正在读取设备曲线…</string>
+    <string name="peq_no_response">设备没有响应，可能不支持参数均衡。</string>
+    <string name="peq_unsupported">此设备不支持参数均衡</string>
 </resources>
