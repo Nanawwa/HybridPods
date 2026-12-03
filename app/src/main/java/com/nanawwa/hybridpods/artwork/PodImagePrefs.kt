@@ -102,6 +102,15 @@ object PodImagePrefs {
         return load(prefs).firstOrNull { it.address.equals(address, ignoreCase = true) }
     }
 
+    /**
+     * [find] with a fallback to the most recently connected earphone. The system hooks
+     * sometimes only know that *an* earphone is connected (a status-bar battery update, an
+     * island refresh) without its address; showing the latest earphone's picture is still
+     * better than the generic placeholder, which is what HyperDrop relied on.
+     */
+    fun findOrLatest(prefs: SharedPreferences, address: String): EarphonePref? =
+        find(prefs, address) ?: load(prefs).maxByOrNull { it.lastConnectedAt }
+
     fun imageDir(context: Context): File = File(context.filesDir, IMAGE_DIR).apply { mkdirs() }
 
     @Synchronized
@@ -155,6 +164,52 @@ object PodImagePrefs {
     }
 
     @Synchronized
+    /**
+     * Applies a whole custom-picture edit at once: every picture in [selectedImages] is
+     * replaced and every one in [clearedImages] removed. This is what the per-earphone
+     * picture dialog submits, for either vendor; a null entry in [selectedImages] means
+     * "leave this one as it is".
+     *
+     * Returns the resulting list so the caller can show it without reloading.
+     */
+    fun saveImages(
+        context: Context,
+        prefs: SharedPreferences,
+        service: XposedService?,
+        address: String,
+        name: String,
+        selectedImages: Map<PodImageResource, Uri?>,
+        clearedImages: Set<PodImageResource> = emptySet(),
+    ): List<EarphonePref> {
+        // A picture the user picked is by definition a custom one, so it outranks any
+        // downloaded model artwork for the same slot (see EarphonePref.heroModelFile).
+        return updateImages(context, prefs, service, address, name, clearedImages, customBoxImage = true) { resource, file ->
+            val uri = selectedImages[resource] ?: return@updateImages false
+            val image = decodePickedImage(context, uri) ?: return@updateImages false
+            try {
+                file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                true
+            } finally {
+                image.recycle()
+            }
+        }
+    }
+
+    /** Decodes a user-picked picture as PNG, scaled down so its longest edge is at most 1536 px. */
+    private fun decodePickedImage(context: Context, uri: Uri): Bitmap? {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val longestEdge = maxOf(info.size.width, info.size.height)
+            if (longestEdge > 1_536) {
+                decoder.setTargetSize(
+                    (info.size.width.toLong() * 1_536 / longestEdge).toInt().coerceAtLeast(1),
+                    (info.size.height.toLong() * 1_536 / longestEdge).toInt().coerceAtLeast(1),
+                )
+            }
+        }
+    }
+
     fun saveImageBytes(
         context: Context,
         prefs: SharedPreferences,

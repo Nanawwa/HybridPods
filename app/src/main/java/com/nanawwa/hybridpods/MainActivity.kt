@@ -1,6 +1,7 @@
 package com.nanawwa.hybridpods
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,37 +10,32 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.nanawwa.hybridpods.config.ConfigManager
 import com.nanawwa.hybridpods.ui.App
 import com.nanawwa.hybridpods.ui.AppLocale
 
 class MainActivity : ComponentActivity() {
-    private val externalOpenDetail = mutableStateOf(false)
-    private val externalOpenSettings = mutableStateOf(false)
+    private var openEarphones by mutableStateOf(false)
+
     override fun attachBaseContext(newBase: Context) {
         AppLocale.rememberDeviceLocale(newBase)
-        AppLocale.apply(newBase, newBase.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE).getInt("app_language", AppLocale.DEFAULT))
+        AppLocale.apply(newBase, newBase.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE).getInt("app_language", AppLocale.SYSTEM))
         super.attachBaseContext(newBase)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        externalOpenDetail.value = intent.getBooleanExtra("open_detail", false)
-        externalOpenSettings.value = intent.getBooleanExtra("open_settings", false)
-        if (externalOpenSettings.value) externalOpenDetail.value = false
-        if (externalOpenDetail.value) {
-            getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean("open_earphones_once", true).apply()
-        }
+        openEarphones = intent.action == ACTION_OPEN_EARPHONES
 
         setContent {
             val prefs = remember { getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
             val themeMode = remember { mutableStateOf(prefs.getInt("theme_mode", 0)) }
             val accentMode = remember { mutableStateOf(prefs.getInt("accent_mode", 0)) }
-            val appLanguage = remember { mutableStateOf(prefs.getInt("app_language", AppLocale.DEFAULT)) }
+            val appLanguage = remember { mutableStateOf(prefs.getInt("app_language", AppLocale.SYSTEM)) }
             val systemDark = isSystemInDarkTheme()
             val darkMode = when (themeMode.value) {
                 1 -> false
@@ -59,6 +55,8 @@ class MainActivity : ComponentActivity() {
             }
 
             App(
+                openEarphones = openEarphones,
+                onEarphonesOpened = { openEarphones = false },
                 themeMode = themeMode,
                 onThemeModeChange = {
                     themeMode.value = it
@@ -74,23 +72,16 @@ class MainActivity : ComponentActivity() {
                     appLanguage.value = it
                     prefs.edit().putInt("app_language", it).apply()
                 },
-                openDetail = externalOpenDetail.value,
-                openSettings = externalOpenSettings.value,
             )
         }
     }
-    override fun onNewIntent(intent: android.content.Intent) {
+
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra("open_settings", false)) {
-            externalOpenSettings.value = true
-            externalOpenDetail.value = false
-        } else if (intent.getBooleanExtra("open_detail", false)) {
-            externalOpenSettings.value = false
-            externalOpenDetail.value = true
-            getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean("open_earphones_once", true).apply()
-        }
+        if (intent.action == ACTION_OPEN_EARPHONES) openEarphones = true
     }
 
+    internal companion object {
+        const val ACTION_OPEN_EARPHONES = "com.nanawwa.hybridpods.action.OPEN_EARPHONES"
+    }
 }

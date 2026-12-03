@@ -16,7 +16,7 @@ import com.xzakota.hyper.notification.focus.FocusNotification
 import com.nanawwa.hybridpods.BuildConfig
 import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.config.DeviceImageCatalog
-import com.nanawwa.hybridpods.config.PodImagePrefs
+import com.nanawwa.hybridpods.artwork.PodImagePrefs
 import com.nanawwa.hybridpods.device.DeviceModels
 import com.nanawwa.hybridpods.hook.Log
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams

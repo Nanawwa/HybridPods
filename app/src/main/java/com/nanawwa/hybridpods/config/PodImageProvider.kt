@@ -7,8 +7,17 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.nanawwa.hybridpods.R
+import com.nanawwa.hybridpods.artwork.PodImagePrefs
+import com.nanawwa.hybridpods.artwork.PodImageResource
 import java.io.File
 
+/**
+ * Serves earphone pictures to the hooked processes over `content://` URIs.
+ *
+ * This is the one provider registered in the manifest and it serves both vendors: the
+ * picture list comes from the shared [PodImagePrefs], so an imported HeyMelody artwork and
+ * a user-picked MOONDROP picture are reachable through the same authority.
+ */
 class PodImageProvider : ContentProvider() {
     companion object {
         const val BUILTIN_BOX_NAME = "builtin_img_box.png"

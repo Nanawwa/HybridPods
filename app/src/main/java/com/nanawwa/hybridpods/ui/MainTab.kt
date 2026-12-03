@@ -5,12 +5,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.ui.components.AppIcons
-import com.nanawwa.hybridpods.ui.components.SymbolIcons
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Settings
 
 internal enum class MainTab(val icon: ImageVector) {
     Module(AppIcons.Home),
     Earphones(AppIcons.Headphones),
-    Settings(SymbolIcons.Settings),
+    Settings(MiuixIcons.Settings),
 }
 
 @Composable

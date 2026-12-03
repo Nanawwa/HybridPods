@@ -1,5 +1,7 @@
 package com.nanawwa.hybridpods.ui.pages
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -12,21 +14,43 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nanawwa.hybridpods.R
+import com.nanawwa.hybridpods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 
 private data class Credit(val name: String, val url: String)
 
+/**
+ * Every project HybridPods descends from. Two lineages meet here — HyperDrop for the
+ * MOONDROP side, OppoPods for the OPPO side — and both are GPL-3.0, so each one's own
+ * ancestors are listed as well.
+ */
 private val CREDITS = listOf(
-    Credit("HyperPods", "https://github.com/Art-Chen/HyperPods"),
-    Credit("OppoPods", "https://github.com/1812z/OppoPods"),
-    Credit("HyperOriG", "https://github.com/KiriChen-Wind/HyperOriG"),
+    // The two direct predecessors.
+    Credit("HyperDrop", "https://github.com/C1-000/HyperDrop"),
+    Credit("OppoPods-Enhanced", "https://github.com/1812z/OppoPods"),
+    // HyperDrop's lineage.
     Credit("PuddingPods", "https://github.com/lingbai-rong/PuddingPods"),
+    Credit("HyperOriG", "https://github.com/KiriChen-Wind/HyperOriG"),
+    Credit("Edge2Pods", "https://github.com/Konakonai/Edge2Pods"),
+    // OppoPods' lineage.
+    Credit("OppoPods", "https://github.com/Leaf-lsgtky/OppoPods"),
+    Credit("OPPOLeaConnect", "https://github.com/Leaf-lsgtky/OPPOLeaConnect"),
+    // The common root of both, and the UI toolkit.
+    Credit("HyperPods", "https://github.com/Art-Chen/HyperPods"),
     Credit("Miuix", "https://github.com/YuKongA/miuix"),
 )
 
-private const val PROJECT_URL = "https://github.com/C1-000/HyperDrop"
-private const val LICENSE_URL = "https://github.com/C1-000/HyperDrop/blob/main/LICENSE"
+private const val PROJECT_URL = "https://github.com/Nanawwa/HybridPods"
+private const val LICENSE_URL = "https://github.com/Nanawwa/HybridPods/blob/main/LICENSE"
+
+private fun Context.openUrl(url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        if (this@openUrl !is Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    runCatching { startActivity(intent) }
+}
 
 @Composable
 fun AboutPage(
@@ -36,17 +60,6 @@ fun AboutPage(
     val context = LocalContext.current
     val versionName = context.packageManager
         .getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-
-    // AppLocale.Provider exposes a createConfigurationContext wrapper (not an Activity),
-    // so starting an external Intent here requires FLAG_ACTIVITY_NEW_TASK.
-    fun openUrl(url: String) {
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -59,25 +72,25 @@ fun AboutPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Card {
+            AppearanceCard {
                 BasicComponent(
                     title = stringResource(R.string.about_version),
                     summary = versionName,
                 )
                 BasicComponent(
-                    title = "HyperDrop",
+                    title = "HybridPods",
                     summary = PROJECT_URL,
-                    onClick = { openUrl(PROJECT_URL) }
+                    onClick = { context.openUrl(PROJECT_URL) }
                 )
                 BasicComponent(
                     title = stringResource(R.string.about_license),
                     summary = "GPL-3.0",
-                    onClick = { openUrl(LICENSE_URL) }
+                    onClick = { context.openUrl(LICENSE_URL) }
                 )
             }
         }
         item {
-            Card {
+            AppearanceCard {
                 BasicComponent(
                     title = stringResource(R.string.about_credits),
                     summary = stringResource(R.string.about_credits_summary),
@@ -86,7 +99,7 @@ fun AboutPage(
                     BasicComponent(
                         title = credit.name,
                         summary = credit.url,
-                        onClick = { openUrl(credit.url) }
+                        onClick = { context.openUrl(credit.url) }
                     )
                 }
             }

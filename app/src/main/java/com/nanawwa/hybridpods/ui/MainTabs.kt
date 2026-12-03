@@ -2,23 +2,31 @@ package com.nanawwa.hybridpods.ui
 
 import android.bluetooth.BluetoothDevice
 import android.content.res.Configuration
-import android.net.Uri
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,50 +34,65 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.libxposed.service.XposedService
 import com.nanawwa.hybridpods.R
-import com.nanawwa.hybridpods.device.AncModeOption
-import com.nanawwa.hybridpods.device.DeviceCapabilities
-import com.nanawwa.hybridpods.device.DeviceModels
-import com.nanawwa.hybridpods.device.SimulatedDevice
-import com.nanawwa.hybridpods.config.EarphonePref
-import com.nanawwa.hybridpods.config.PodImageResource
+import com.nanawwa.hybridpods.artwork.EarphonePref
+import com.nanawwa.hybridpods.bluetooth.EarphoneAddresses
 import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.WearStatus
 import com.nanawwa.hybridpods.ui.dialogs.RestartScope
 import com.nanawwa.hybridpods.ui.dialogs.RestartScopeDialog
-import com.nanawwa.hybridpods.ui.dialogs.PodImageConfigDialog
-import com.nanawwa.hybridpods.ui.ControlPendingState
-import com.nanawwa.hybridpods.ui.pages.EarphonesTabPage
+import com.nanawwa.hybridpods.ui.components.AppearanceButton
+import com.nanawwa.hybridpods.ui.components.AppearanceDialog
+import com.nanawwa.hybridpods.ui.components.AppearanceScaffold
+import com.nanawwa.hybridpods.ui.components.AppearanceTopBar
+import com.nanawwa.hybridpods.ui.components.WallpaperSurface
+import com.nanawwa.hybridpods.ui.components.capture
+import com.nanawwa.hybridpods.ui.pages.DevicePickerPage
+import com.nanawwa.hybridpods.ui.pages.MyDevicesPage
+import com.nanawwa.hybridpods.ui.pages.PodDetailPage
 import com.nanawwa.hybridpods.ui.pages.HomePage
 import com.nanawwa.hybridpods.ui.pages.SettingsPage
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import com.nanawwa.hybridpods.ui.components.SymbolIcons
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Add
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Months
+import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import java.io.File
 
 @Composable
 internal fun MainTabsScaffold(
     tabs: List<MainTab>,
     selectedTab: MainTab,
     onTabSelected: (MainTab) -> Unit,
-    backgroundColor: Color,
-    pageBottomContentPadding: Dp,
     xposedService: XposedService?,
     bluetoothServiceResponsive: Boolean,
     bluetoothEnabled: Boolean,
+    hasBluetoothPermission: Boolean,
+    onRequestBluetoothPermission: () -> Unit,
     bondedDeviceCount: Int,
     onBluetoothStatusClick: () -> Unit,
     onPairedBluetoothClick: () -> Unit,
-    showEarphoneDetail: Boolean,
-    mainTitle: String,
+    earphonesPage: EarphonesPage,
+    detailConnected: Boolean,
+    detailDevice: EarphonePref?,
     displayTitle: String,
     displayBattery: BatteryParams,
     displayWearStatus: WearStatus,
@@ -78,75 +101,58 @@ internal fun MainTabsScaffold(
     smartAncLevel: NoiseControlMode?,
     displayTransparencyVocalEnhancement: Boolean,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
+    displayGameMode: Boolean,
+    gameModeSupported: Boolean,
+    onGameModeChange: (Boolean) -> Unit,
     spatialAudioMode: Int,
     onSpatialAudioModeChange: (Int) -> Unit,
-    eqPreset: Int,
-    onEqPresetChange: (Int) -> Unit,
-    gainLevel: MutableState<Int>,
-    onGainLevelChange: (Int) -> Unit,
-    ledEnabled: MutableState<Boolean>,
-    onLedEnabledChange: (Boolean) -> Unit,
-    promptToneEnabled: MutableState<Boolean>,
-    onPromptToneChange: (Boolean) -> Unit,
-    promptVolume: MutableState<Int>,
-    onPromptVolumeChange: (Int) -> Unit,
-    headTrackingEnabled: MutableState<Boolean>,
-    onHeadTrackingChange: (Boolean) -> Unit,
-    lhdcEnabled: MutableState<Boolean>,
-    onLhdcChange: (Boolean) -> Unit,
-    lc3Enabled: MutableState<Boolean>,
-    onLc3Change: (Boolean) -> Unit,
-    ldacEnabled: MutableState<Boolean>,
-    onLdacChange: (Boolean) -> Unit,
-    dualConnectionEnabled: MutableState<Boolean>,
-    onDualConnectionChange: (Boolean) -> Unit,
-    capabilities: DeviceCapabilities,
-    pending: ControlPendingState,
-    onRefreshStatus: () -> Unit,
+    equalizerVisible: Boolean,
+    dualDeviceSupported: Boolean,
+    onOpenEqualizer: () -> Unit,
+    onOpenMoreFeatures: () -> Unit,
+    displayDualDeviceConnection: Boolean,
+    onDualDeviceConnectionChange: (Boolean) -> Unit,
+    displayHiRes: Boolean,
+    hiResSupported: Boolean,
+    hiResMutexWithSpatialAudio: Boolean,
+    onHiResChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
     spatialSoundSupported: Boolean,
-    ancModes: List<AncModeOption>,
+    adaptiveModeEnabled: Boolean,
     earphonePrefs: List<EarphonePref>,
+    earphoneAddresses: EarphoneAddresses,
+    waitingForAddresses: Boolean,
+    artworkProductId: String?,
+    artworkColor: Int?,
+    artworkActive: Boolean,
     connectedDeviceAddress: String,
     connectingDeviceAddress: String?,
-    simulatedDevices: List<SimulatedDevice>,
     showConnectErrorDialog: Boolean,
     onDeviceSelected: (BluetoothDevice) -> Unit,
     onConnectedDeviceClick: () -> Unit,
-    onDeviceDisconnect: (BluetoothDevice) -> Unit,
-    onSimulatedDeviceSelect: (SimulatedDevice) -> Unit,
-    onSimulatedDeviceDisconnect: (SimulatedDevice) -> Unit,
+    onDeviceDisconnect: (String) -> Unit,
+    onDeviceConnect: (String) -> Unit,
     onDismissConnectError: () -> Unit,
-    desktopIconHidden: MutableState<Boolean>,
-    onDesktopIconHiddenChange: (Boolean) -> Unit,
-    yieldToOfficialApp: MutableState<Boolean>,
-    onYieldToOfficialAppChange: (Boolean) -> Unit,
-    logLevel: MutableState<Int>,
-    onLogLevelChange: (Int) -> Unit,
-    islandMode: MutableState<Int>,
-    onIslandModeChange: (Int) -> Unit,
-    islandShowTimings: MutableState<Set<Int>>,
-    onIslandShowTimingsChange: (Set<Int>) -> Unit,
     appLanguage: MutableState<Int>,
     onAppLanguageChange: (Int) -> Unit,
-    notificationClickAction: MutableState<Int>,
-    onNotificationClickActionChange: (Int) -> Unit,
-    moreClickAction: MutableState<Int>,
-    onMoreClickActionChange: (Int) -> Unit,
     onOpenRfcommDebug: () -> Unit,
-    fakeDeviceId: MutableState<String>,
-    onFakeDeviceIdChange: (String) -> Unit,
+    onOpenConnectionPopup: () -> Unit,
+    onOpenFocusNotification: () -> Unit,
+    onOpenSuperIsland: () -> Unit,
+    onOpenDeviceInterconnection: () -> Unit,
+    onOpenBehavior: () -> Unit,
+    onOpenMiscellaneous: () -> Unit,
     onOpenTheme: () -> Unit,
+    onOpenLeAudio: () -> Unit,
     onOpenAbout: () -> Unit,
     showRestartScopeDialog: Boolean,
     restartingScopes: Boolean,
     onShowRestartScopeDialog: () -> Unit,
     onDismissRestartScopeDialog: () -> Unit,
     onRestartScopes: (List<String>) -> Unit,
-    onBackToDevicePicker: () -> Unit,
-    onSavePodImages: (String, String, Map<PodImageResource, Uri?>, Set<PodImageResource>) -> Unit,
-    onOpenDeviceAdaptation: () -> Unit,
-    onOpenDebug: () -> Unit,
+    onBackToMyDevices: () -> Unit,
+    onOpenDevicePicker: () -> Unit,
+    onOpenSystemHeadsetSettings: () -> Unit,
 ) {
     val pagerState = rememberPagerState(
         initialPage = selectedTab.ordinal,
@@ -156,14 +162,6 @@ internal fun MainTabsScaffold(
     val mainPagerState = remember(pagerState, coroutineScope) {
         MainTabsPagerState(pagerState, coroutineScope)
     }
-    val isLandscapeDetail = selectedTab == MainTab.Earphones &&
-            showEarphoneDetail &&
-            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val currentEarphonePref = earphonePrefs.firstOrNull {
-        it.address.equals(connectedDeviceAddress, ignoreCase = true)
-    }
-    val currentProfile = DeviceModels.match(displayTitle)
-    var showPodImageDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
         val targetPage = selectedTab.ordinal
@@ -183,25 +181,27 @@ internal fun MainTabsScaffold(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            bottomBar = {
-                MainBottomNavigation(
-                    tabs = tabs,
-                    selectedTab = tabs.getOrElse(mainPagerState.selectedPage) { selectedTab },
-                    onTabClick = {
-                        mainPagerState.animateToPage(it.ordinal)
-                        onTabSelected(it)
-                    },
-                )
-            }
-        ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backgroundColor)
-                .padding(bottom = padding.calculateBottomPadding()),
-        ) {
+    val appearance = LocalAppearance.current
+    val blur = appearance.glassEnabled && appearance.bottomBarGlass.enabled && isRuntimeShaderSupported()
+    val backdrop = if (blur) rememberLayerBackdrop() else null
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            MainBottomNavigation(
+                tabs = tabs,
+                selectedTab = tabs.getOrElse(mainPagerState.selectedPage) { selectedTab },
+                backdrop = backdrop,
+                onTabClick = {
+                    mainPagerState.animateToPage(it.ordinal)
+                    onTabSelected(it)
+                },
+            )
+        },
+    ) { padding ->
+        val pageBottomContentPadding = padding.calculateBottomPadding() + 28.dp
+        WallpaperSurface(Modifier.fillMaxSize().capture(backdrop)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -223,9 +223,14 @@ internal fun MainTabsScaffold(
                     )
 
                     MainTab.Earphones -> EarphonesTabShell(
-                        isLandscapeDetail = isLandscapeDetail,
-                        showEarphoneDetail = showEarphoneDetail,
-                        mainTitle = mainTitle,
+                        earphonesPage = earphonesPage,
+                        detailConnected = detailConnected,
+                        earphonePrefs = earphonePrefs,
+                        earphoneAddresses = earphoneAddresses,
+                        waitingForAddresses = waitingForAddresses,
+                        bluetoothEnabled = bluetoothEnabled,
+                        hasBluetoothPermission = hasBluetoothPermission,
+                        onRequestBluetoothPermission = onRequestBluetoothPermission,
                         displayTitle = displayTitle,
                         displayBattery = displayBattery,
                         displayWearStatus = displayWearStatus,
@@ -234,85 +239,56 @@ internal fun MainTabsScaffold(
                         smartAncLevel = smartAncLevel,
                         displayTransparencyVocalEnhancement = displayTransparencyVocalEnhancement,
                         onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange,
+                        displayGameMode = displayGameMode,
+                        gameModeSupported = gameModeSupported,
+                        onGameModeChange = onGameModeChange,
                         spatialAudioMode = spatialAudioMode,
                         onSpatialAudioModeChange = onSpatialAudioModeChange,
-                        eqPreset = eqPreset,
-                        onEqPresetChange = onEqPresetChange,
-                        gainLevel = gainLevel,
-                        onGainLevelChange = onGainLevelChange,
-                        ledEnabled = ledEnabled,
-                        onLedEnabledChange = onLedEnabledChange,
-                        promptToneEnabled = promptToneEnabled,
-                        onPromptToneChange = onPromptToneChange,
-                        promptVolume = promptVolume,
-                        onPromptVolumeChange = onPromptVolumeChange,
-                        headTrackingEnabled = headTrackingEnabled,
-                        onHeadTrackingChange = onHeadTrackingChange,
-                        lhdcEnabled = lhdcEnabled,
-                        onLhdcChange = onLhdcChange,
-                        lc3Enabled = lc3Enabled,
-                        onLc3Change = onLc3Change,
-                        ldacEnabled = ldacEnabled,
-                        onLdacChange = onLdacChange,
-                        dualConnectionEnabled = dualConnectionEnabled,
-                        onDualConnectionChange = onDualConnectionChange,
-                        capabilities = capabilities,
-                        pending = pending,
-                        onRefreshStatus = onRefreshStatus,
+                        equalizerVisible = equalizerVisible,
+                        dualDeviceSupported = dualDeviceSupported,
+                        onOpenEqualizer = onOpenEqualizer,
+                        onOpenMoreFeatures = onOpenMoreFeatures,
+                        displayDualDeviceConnection = displayDualDeviceConnection,
+                        onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                        displayHiRes = displayHiRes,
+                        hiResSupported = hiResSupported,
+                        hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
+                        onHiResChange = onHiResChange,
                         spatialAudioSupported = spatialAudioSupported,
                         spatialSoundSupported = spatialSoundSupported,
-                        ancModes = ancModes,
-                        boxImagePath = currentEarphonePref?.boxImagePath,
-                        deviceImageKey = currentProfile?.imageKey,
+                        adaptiveModeEnabled = adaptiveModeEnabled,
+                        boxImagePath = detailDevice?.boxImagePath,
+                        modelFile = detailDevice?.heroModelFile(artworkProductId.takeIf { detailConnected }, artworkColor.takeIf { detailConnected }),
+                        artworkActive = artworkActive,
                         connectedDeviceAddress = connectedDeviceAddress,
                         connectingDeviceAddress = connectingDeviceAddress,
-                        simulatedDevices = simulatedDevices,
                         showConnectErrorDialog = showConnectErrorDialog,
                         pageBottomContentPadding = pageBottomContentPadding,
                         onDeviceSelected = onDeviceSelected,
                         onConnectedDeviceClick = onConnectedDeviceClick,
                         onDeviceDisconnect = onDeviceDisconnect,
-                        onSimulatedDeviceSelect = onSimulatedDeviceSelect,
-                        onSimulatedDeviceDisconnect = onSimulatedDeviceDisconnect,
+                        onDeviceConnect = onDeviceConnect,
                         onDismissConnectError = onDismissConnectError,
-                        onBackToDevicePicker = onBackToDevicePicker,
-                        onOpenPodImageConfig = { showPodImageDialog = true },
+                        onBackToMyDevices = onBackToMyDevices,
+                        onOpenDevicePicker = onOpenDevicePicker,
+                        onOpenSystemHeadsetSettings = onOpenSystemHeadsetSettings,
                     )
 
                     MainTab.Settings -> SettingsTabPage(
                         pageBottomContentPadding = pageBottomContentPadding,
-                        desktopIconHidden = desktopIconHidden,
-                        onDesktopIconHiddenChange = onDesktopIconHiddenChange,
-                        yieldToOfficialApp = yieldToOfficialApp,
-                        onYieldToOfficialAppChange = onYieldToOfficialAppChange,
-                        logLevel = logLevel,
-                        onLogLevelChange = onLogLevelChange,
-                        islandMode = islandMode,
-                        onIslandModeChange = onIslandModeChange,
-                        islandShowTimings = islandShowTimings,
-                        onIslandShowTimingsChange = onIslandShowTimingsChange,
                         appLanguage = appLanguage,
                         onAppLanguageChange = onAppLanguageChange,
-                        notificationClickAction = notificationClickAction,
-                        onNotificationClickActionChange = onNotificationClickActionChange,
-                        moreClickAction = moreClickAction,
-                        onMoreClickActionChange = onMoreClickActionChange,
-                        fakeDeviceId = fakeDeviceId,
-                        onFakeDeviceIdChange = onFakeDeviceIdChange,
+                        onOpenConnectionPopup = onOpenConnectionPopup,
+                        onOpenFocusNotification = onOpenFocusNotification,
+                        onOpenSuperIsland = onOpenSuperIsland,
+                        onOpenDeviceInterconnection = onOpenDeviceInterconnection,
+                        onOpenBehavior = onOpenBehavior,
+                        onOpenMiscellaneous = onOpenMiscellaneous,
                         onOpenTheme = onOpenTheme,
+                        onOpenLeAudio = onOpenLeAudio,
                         onOpenAbout = onOpenAbout,
-                        onOpenDeviceAdaptation = onOpenDeviceAdaptation,
-                        onOpenDebug = onOpenDebug,
                     )
                 }
-            }
-
-            if (isLandscapeDetail) {
-                LandscapeDetailActions(
-                    onBackToDevicePicker = onBackToDevicePicker,
-                    onOpenPodImageConfig = { showPodImageDialog = true },
-                    onRefreshStatus = onRefreshStatus,
-                )
             }
         }
 
@@ -322,19 +298,6 @@ internal fun MainTabsScaffold(
             onDismissRequest = { if (!restartingScopes) onDismissRestartScopeDialog() },
             onConfirm = onRestartScopes,
         )
-
-        PodImageConfigDialog(
-            show = showPodImageDialog,
-            earphones = earphonePrefs,
-            currentAddress = connectedDeviceAddress,
-            currentName = displayTitle,
-            onDismissRequest = { showPodImageDialog = false },
-            onSave = { address, name, images, clearedImages ->
-                onSavePodImages(address, name, images, clearedImages)
-                showPodImageDialog = false
-            },
-        )
-        }
     }
 }
 
@@ -352,22 +315,27 @@ private fun ModuleTabPage(
     onShowRestartScopeDialog: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
+    AppearanceScaffold(
         topBar = {
-            TopAppBar(
+            AppearanceTopBar(
                 title = stringResource(R.string.app_name),
                 largeTitle = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = onOpenRfcommDebug) {
-                        Icon(imageVector = SymbolIcons.Months, contentDescription = "RFCOMM debug")
-                    }
-                    IconButton(
-                        onClick = {
-                            if (!restartingScopes) onShowRestartScopeDialog()
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(imageVector = SymbolIcons.Refresh, contentDescription = "Restart scope")
+                        GlassIconButton(onClick = onOpenRfcommDebug) {
+                            Icon(imageVector = MiuixIcons.Months, contentDescription = "RFCOMM debug")
+                        }
+                        GlassIconButton(
+                            onClick = {
+                                if (!restartingScopes) onShowRestartScopeDialog()
+                            },
+                        ) {
+                            Icon(imageVector = MiuixIcons.Refresh, contentDescription = "Restart scope")
+                        }
                     }
                 },
             )
@@ -389,11 +357,22 @@ private fun ModuleTabPage(
     }
 }
 
+internal enum class EarphonesPage {
+    MyDevices,
+    AddDevice,
+    Controls,
+}
+
 @Composable
 private fun EarphonesTabShell(
-    isLandscapeDetail: Boolean,
-    showEarphoneDetail: Boolean,
-    mainTitle: String,
+    earphonesPage: EarphonesPage,
+    detailConnected: Boolean,
+    earphonePrefs: List<EarphonePref>,
+    earphoneAddresses: EarphoneAddresses,
+    waitingForAddresses: Boolean,
+    bluetoothEnabled: Boolean,
+    hasBluetoothPermission: Boolean,
+    onRequestBluetoothPermission: () -> Unit,
     displayTitle: String,
     displayBattery: BatteryParams,
     displayWearStatus: WearStatus,
@@ -402,129 +381,202 @@ private fun EarphonesTabShell(
     smartAncLevel: NoiseControlMode?,
     displayTransparencyVocalEnhancement: Boolean,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
+    displayGameMode: Boolean,
+    gameModeSupported: Boolean,
+    onGameModeChange: (Boolean) -> Unit,
     spatialAudioMode: Int,
     onSpatialAudioModeChange: (Int) -> Unit,
-    eqPreset: Int,
-    onEqPresetChange: (Int) -> Unit,
-    gainLevel: MutableState<Int>,
-    onGainLevelChange: (Int) -> Unit,
-    ledEnabled: MutableState<Boolean>,
-    onLedEnabledChange: (Boolean) -> Unit,
-    promptToneEnabled: MutableState<Boolean>,
-    onPromptToneChange: (Boolean) -> Unit,
-    promptVolume: MutableState<Int>,
-    onPromptVolumeChange: (Int) -> Unit,
-    headTrackingEnabled: MutableState<Boolean>,
-    onHeadTrackingChange: (Boolean) -> Unit,
-    lhdcEnabled: MutableState<Boolean>,
-    onLhdcChange: (Boolean) -> Unit,
-    lc3Enabled: MutableState<Boolean>,
-    onLc3Change: (Boolean) -> Unit,
-    ldacEnabled: MutableState<Boolean>,
-    onLdacChange: (Boolean) -> Unit,
-    dualConnectionEnabled: MutableState<Boolean>,
-    onDualConnectionChange: (Boolean) -> Unit,
-    capabilities: DeviceCapabilities,
-    pending: ControlPendingState,
-    onRefreshStatus: () -> Unit,
+    equalizerVisible: Boolean,
+    dualDeviceSupported: Boolean,
+    onOpenEqualizer: () -> Unit,
+    onOpenMoreFeatures: () -> Unit,
+    displayDualDeviceConnection: Boolean,
+    onDualDeviceConnectionChange: (Boolean) -> Unit,
+    displayHiRes: Boolean,
+    hiResSupported: Boolean,
+    hiResMutexWithSpatialAudio: Boolean,
+    onHiResChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
     spatialSoundSupported: Boolean,
-    ancModes: List<AncModeOption>,
+    adaptiveModeEnabled: Boolean,
     boxImagePath: String?,
-    deviceImageKey: String?,
+    modelFile: File?,
+    artworkActive: Boolean,
     connectedDeviceAddress: String,
     connectingDeviceAddress: String?,
-    simulatedDevices: List<SimulatedDevice>,
     showConnectErrorDialog: Boolean,
     pageBottomContentPadding: Dp,
     onDeviceSelected: (BluetoothDevice) -> Unit,
     onConnectedDeviceClick: () -> Unit,
-    onDeviceDisconnect: (BluetoothDevice) -> Unit,
-    onSimulatedDeviceSelect: (SimulatedDevice) -> Unit,
-    onSimulatedDeviceDisconnect: (SimulatedDevice) -> Unit,
+    onDeviceDisconnect: (String) -> Unit,
+    onDeviceConnect: (String) -> Unit,
     onDismissConnectError: () -> Unit,
-    onBackToDevicePicker: () -> Unit,
-    onOpenPodImageConfig: () -> Unit,
+    onBackToMyDevices: () -> Unit,
+    onOpenDevicePicker: () -> Unit,
+    onOpenSystemHeadsetSettings: () -> Unit,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        topBar = {
-            if (!isLandscapeDetail) {
-                TopAppBar(
-                    title = mainTitle.ifEmpty { stringResource(R.string.pod_info) },
-                    largeTitle = mainTitle.ifEmpty { stringResource(R.string.pod_info) },
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        if (showEarphoneDetail) {
-                            IconButton(onClick = onBackToDevicePicker) {
-                                Icon(imageVector = SymbolIcons.Back, contentDescription = "Back")
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    AnimatedContent(
+        targetState = earphonesPage,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val enteringSubpage = targetState != EarphonesPage.MyDevices
+            val direction = if (enteringSubpage) {
+                AnimatedContentTransitionScope.SlideDirection.Start
+            } else {
+                AnimatedContentTransitionScope.SlideDirection.End
+            }
+            val motion = tween<IntOffset>(280, easing = FastOutSlowInEasing)
+            val enter = slideIntoContainer(direction, motion) { offset ->
+                if (enteringSubpage) offset else offset / 5
+            } + fadeIn(tween(200))
+            val exit = slideOutOfContainer(direction, motion) { offset ->
+                if (enteringSubpage) offset / 5 else offset
+            } + fadeOut(tween(200))
+            enter togetherWith exit
+        },
+        label = "Earphones page",
+    ) { page ->
+        val isLandscapeDetail = page == EarphonesPage.Controls && isLandscape
+        val isCurrentPage = earphonesPage == page
+        val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+        var showMacDialog by remember { mutableStateOf(false) }
+        val title = when (page) {
+            EarphonesPage.Controls -> displayTitle.ifBlank { stringResource(R.string.pod_info) }
+            EarphonesPage.AddDevice -> stringResource(R.string.select_device)
+            EarphonesPage.MyDevices -> stringResource(R.string.my_devices)
+        }
+        AppearanceScaffold(
+            topBar = {
+                if (!isLandscapeDetail) {
+                    AppearanceTopBar(
+                        title = title,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            if (page != EarphonesPage.MyDevices) {
+                                GlassIconButton(onClick = onBackToMyDevices) {
+                                    Icon(MiuixIcons.Back, stringResource(R.string.appearance_back))
+                                }
                             }
-                        }
-                    },
-                    actions = {
-                        if (showEarphoneDetail) {
-                            EarphoneDetailActions(
-                                onOpenPodImageConfig = onOpenPodImageConfig,
-                                onRefreshStatus = onRefreshStatus,
-                            )
-                        }
-                    },
+                        },
+                        actions = {
+                            if (page == EarphonesPage.Controls) {
+                                EarphoneDetailActions(detailConnected, onOpenSystemHeadsetSettings)
+                            } else if (page == EarphonesPage.AddDevice && hasBluetoothPermission) {
+                                GlassIconButton(onClick = { showMacDialog = true }) {
+                                    Icon(MiuixIcons.Add, stringResource(R.string.input_mac_manually))
+                                }
+                            } else if (page == EarphonesPage.MyDevices) {
+                                GlassIconButton(onClick = onOpenDevicePicker) {
+                                    Icon(MiuixIcons.Add, stringResource(R.string.add_earphone))
+                                }
+                            }
+                        },
+                    )
+                }
+            },
+            overlay = {
+                if (isLandscapeDetail) {
+                    LandscapeDetailActions(
+                        onBackToMyDevices = onBackToMyDevices,
+                        detailConnected = detailConnected,
+                        onOpenSystemHeadsetSettings = onOpenSystemHeadsetSettings,
+                    )
+                }
+            },
+        ) { pagePadding ->
+            if (waitingForAddresses && page != EarphonesPage.Controls) {
+                Box(
+                    Modifier.fillMaxSize().padding(pagePadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InfiniteProgressIndicator()
+                }
+                return@AppearanceScaffold
+            }
+            val pageModifier = Modifier
+                .overScrollVertical()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+            when (page) {
+                EarphonesPage.Controls -> PodDetailPage(
+                    modifier = pageModifier,
+                    contentPadding = pagePadding,
+                    bottomContentPadding = pageBottomContentPadding,
+                    podName = title,
+                    connected = detailConnected,
+                    batteryParams = if (detailConnected) displayBattery else BatteryParams(),
+                    wearStatus = if (detailConnected) displayWearStatus else WearStatus(),
+                    ancMode = displayAnc,
+                    onAncModeChange = onAncModeChange,
+                    smartAncLevel = smartAncLevel,
+                    transparencyVocalEnhancement = displayTransparencyVocalEnhancement,
+                    onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange,
+                    gameMode = displayGameMode,
+                    gameModeSupported = gameModeSupported,
+                    onGameModeChange = onGameModeChange,
+                    spatialAudioMode = spatialAudioMode,
+                    onSpatialAudioModeChange = onSpatialAudioModeChange,
+                    equalizerVisible = equalizerVisible,
+                    dualDeviceSupported = dualDeviceSupported,
+                    onOpenEqualizer = onOpenEqualizer,
+                    onOpenMoreFeatures = onOpenMoreFeatures,
+                    dualDeviceConnection = displayDualDeviceConnection,
+                    onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                    hiResAudio = displayHiRes,
+                    hiResSupported = hiResSupported,
+                    hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
+                    onHiResChange = onHiResChange,
+                    spatialAudioSupported = spatialAudioSupported,
+                    spatialSoundSupported = spatialSoundSupported,
+                    adaptiveModeEnabled = adaptiveModeEnabled,
+                    boxImagePath = boxImagePath,
+                    modelFile = modelFile,
+                    artworkActive = artworkActive && isCurrentPage,
+                )
+                EarphonesPage.AddDevice -> DevicePickerPage(
+                    modifier = pageModifier,
+                    earphoneAddresses = earphoneAddresses,
+                    hasPermission = hasBluetoothPermission,
+                    onRequestPermission = onRequestBluetoothPermission,
+                    showMacDialog = showMacDialog && isCurrentPage,
+                    onDismissMacDialog = { showMacDialog = false },
+                    connectedDeviceAddress = connectedDeviceAddress,
+                    connectingDeviceAddress = connectingDeviceAddress,
+                    contentPadding = pagePadding,
+                    bottomContentPadding = pageBottomContentPadding,
+                    onDeviceSelected = onDeviceSelected,
+                    onConnectedDeviceClick = onConnectedDeviceClick,
+                    onDeviceDisconnect = onDeviceDisconnect,
+                )
+                EarphonesPage.MyDevices -> MyDevicesPage(
+                    modifier = pageModifier,
+                    devices = earphonePrefs,
+                    bluetoothEnabled = bluetoothEnabled,
+                    hasPermission = hasBluetoothPermission,
+                    onRequestPermission = onRequestBluetoothPermission,
+                    connectedAddress = connectedDeviceAddress,
+                    connectingAddress = connectingDeviceAddress,
+                    hiResAudio = displayHiRes,
+                    contentPadding = pagePadding,
+                    bottomContentPadding = pageBottomContentPadding,
+                    onOpenDevice = onConnectedDeviceClick,
+                    onConnect = onDeviceConnect,
+                    onDisconnect = onDeviceDisconnect,
                 )
             }
-        },
-    ) { pagePadding ->
-        EarphonesTabPage(
-            showEarphoneDetail = showEarphoneDetail,
-            displayTitle = displayTitle,
-            displayBattery = displayBattery,
-            displayWearStatus = displayWearStatus,
-            displayAnc = displayAnc,
-            onAncModeChange = onAncModeChange,
-            smartAncLevel = smartAncLevel,
-            displayTransparencyVocalEnhancement = displayTransparencyVocalEnhancement,
-            onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange,
-            spatialAudioMode = spatialAudioMode,
-            onSpatialAudioModeChange = onSpatialAudioModeChange,
-            eqPreset = eqPreset,
-            onEqPresetChange = onEqPresetChange,
-            gainLevel = gainLevel.value,
-            onGainLevelChange = onGainLevelChange,
-            ledEnabled = ledEnabled.value,
-            onLedEnabledChange = onLedEnabledChange,
-            promptToneEnabled = promptToneEnabled.value,
-            onPromptToneChange = onPromptToneChange,
-            promptVolume = promptVolume.value,
-            onPromptVolumeChange = onPromptVolumeChange,
-            headTrackingEnabled = headTrackingEnabled.value,
-            onHeadTrackingChange = onHeadTrackingChange,
-            lhdcEnabled = lhdcEnabled.value,
-            onLhdcChange = onLhdcChange,
-            lc3Enabled = lc3Enabled.value,
-            onLc3Change = onLc3Change,
-            ldacEnabled = ldacEnabled.value,
-            onLdacChange = onLdacChange,
-            dualConnectionEnabled = dualConnectionEnabled.value,
-            onDualConnectionChange = onDualConnectionChange,
-            capabilities = capabilities,
-            pending = pending,
-            spatialAudioSupported = spatialAudioSupported,
-            spatialSoundSupported = spatialSoundSupported,
-            ancModes = ancModes,
-            boxImagePath = boxImagePath,
-            deviceImageKey = deviceImageKey,
-            connectedDeviceAddress = connectedDeviceAddress,
-            connectingDeviceAddress = connectingDeviceAddress,
-            simulatedDevices = simulatedDevices,
-            showConnectErrorDialog = showConnectErrorDialog,
-            contentPadding = pagePadding,
-            pageBottomContentPadding = pageBottomContentPadding,
-            nestedScrollConnection = scrollBehavior.nestedScrollConnection,
-            onDeviceSelected = onDeviceSelected,
-            onConnectedDeviceClick = onConnectedDeviceClick,
-            onDeviceDisconnect = onDeviceDisconnect,
-            onSimulatedDeviceSelect = onSimulatedDeviceSelect,
-            onSimulatedDeviceDisconnect = onSimulatedDeviceDisconnect,
-            onDismissConnectError = onDismissConnectError,
+        }
+    }
+
+    AppearanceDialog(
+        title = stringResource(R.string.connect_failed),
+        show = showConnectErrorDialog,
+        onDismissRequest = onDismissConnectError,
+    ) {
+        AppearanceButton(
+            text = stringResource(R.string.confirm),
+            onClick = onDismissConnectError,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.textButtonColorsPrimary(),
         )
     }
 }
@@ -532,33 +584,22 @@ private fun EarphonesTabShell(
 @Composable
 private fun SettingsTabPage(
     pageBottomContentPadding: Dp,
-    desktopIconHidden: MutableState<Boolean>,
-    onDesktopIconHiddenChange: (Boolean) -> Unit,
-    yieldToOfficialApp: MutableState<Boolean>,
-    onYieldToOfficialAppChange: (Boolean) -> Unit,
-    logLevel: MutableState<Int>,
-    onLogLevelChange: (Int) -> Unit,
-    islandMode: MutableState<Int>,
-    onIslandModeChange: (Int) -> Unit,
-    islandShowTimings: MutableState<Set<Int>>,
-    onIslandShowTimingsChange: (Set<Int>) -> Unit,
     appLanguage: MutableState<Int>,
     onAppLanguageChange: (Int) -> Unit,
-    notificationClickAction: MutableState<Int>,
-    onNotificationClickActionChange: (Int) -> Unit,
-    moreClickAction: MutableState<Int>,
-    onMoreClickActionChange: (Int) -> Unit,
-    fakeDeviceId: MutableState<String>,
-    onFakeDeviceIdChange: (String) -> Unit,
+    onOpenConnectionPopup: () -> Unit,
+    onOpenFocusNotification: () -> Unit,
+    onOpenSuperIsland: () -> Unit,
+    onOpenDeviceInterconnection: () -> Unit,
+    onOpenBehavior: () -> Unit,
+    onOpenMiscellaneous: () -> Unit,
     onOpenTheme: () -> Unit,
+    onOpenLeAudio: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenDeviceAdaptation: () -> Unit,
-    onOpenDebug: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
+    AppearanceScaffold(
         topBar = {
-            TopAppBar(
+            AppearanceTopBar(
                 title = stringResource(R.string.settings),
                 largeTitle = stringResource(R.string.settings),
                 scrollBehavior = scrollBehavior,
@@ -573,69 +614,47 @@ private fun SettingsTabPage(
                 top = pagePadding.calculateTopPadding(),
                 bottom = pageBottomContentPadding,
             ),
-            desktopIconHidden = desktopIconHidden,
-            onDesktopIconHiddenChange = onDesktopIconHiddenChange,
-            yieldToOfficialApp = yieldToOfficialApp,
-            onYieldToOfficialAppChange = onYieldToOfficialAppChange,
-            logLevel = logLevel,
-            onLogLevelChange = onLogLevelChange,
-            islandMode = islandMode,
-            onIslandModeChange = onIslandModeChange,
-            islandShowTimings = islandShowTimings,
-            onIslandShowTimingsChange = onIslandShowTimingsChange,
             appLanguage = appLanguage,
             onAppLanguageChange = onAppLanguageChange,
-            notificationClickAction = notificationClickAction,
-            onNotificationClickActionChange = onNotificationClickActionChange,
-            moreClickAction = moreClickAction,
-            onMoreClickActionChange = onMoreClickActionChange,
-            fakeDeviceId = fakeDeviceId,
-            onFakeDeviceIdChange = onFakeDeviceIdChange,
+            onOpenConnectionPopup = onOpenConnectionPopup,
+            onOpenFocusNotification = onOpenFocusNotification,
+            onOpenSuperIsland = onOpenSuperIsland,
+            onOpenDeviceInterconnection = onOpenDeviceInterconnection,
+            onOpenBehavior = onOpenBehavior,
+            onOpenMiscellaneous = onOpenMiscellaneous,
             onOpenTheme = onOpenTheme,
+            onOpenLeAudio = onOpenLeAudio,
             onOpenAbout = onOpenAbout,
-            onOpenDeviceAdaptation = onOpenDeviceAdaptation,
-            onOpenDebug = onOpenDebug,
         )
     }
 }
 
 @Composable
 private fun LandscapeDetailActions(
-    onBackToDevicePicker: () -> Unit,
-    onOpenPodImageConfig: () -> Unit,
-    onRefreshStatus: () -> Unit,
+    onBackToMyDevices: () -> Unit,
+    detailConnected: Boolean,
+    onOpenSystemHeadsetSettings: () -> Unit,
 ) {
     IconButton(
         modifier = Modifier
             .padding(top = 8.dp, start = 8.dp)
             .zIndex(1f),
-        onClick = onBackToDevicePicker,
+        onClick = onBackToMyDevices,
     ) {
-        Icon(imageVector = SymbolIcons.Back, contentDescription = "Back")
+        Icon(imageVector = MiuixIcons.Back, contentDescription = stringResource(R.string.appearance_back))
     }
     Box(Modifier.fillMaxSize()) {
         IconButton(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 104.dp)
+                .padding(top = 8.dp, end = 8.dp)
                 .zIndex(1f),
-            onClick = onRefreshStatus,
+            enabled = detailConnected,
+            onClick = onOpenSystemHeadsetSettings,
         ) {
             Icon(
-                imageVector = SymbolIcons.Refresh,
-                contentDescription = stringResource(R.string.refresh_status),
-            )
-        }
-        IconButton(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 56.dp)
-                .zIndex(1f),
-            onClick = onOpenPodImageConfig,
-        ) {
-            Icon(
-                imageVector = SymbolIcons.Edit,
-                contentDescription = stringResource(R.string.custom_pod_images),
+                imageVector = MiuixIcons.Settings,
+                contentDescription = stringResource(R.string.click_action_system_settings),
             )
         }
     }
@@ -643,21 +662,26 @@ private fun LandscapeDetailActions(
 
 @Composable
 private fun EarphoneDetailActions(
-    onOpenPodImageConfig: () -> Unit,
-    onRefreshStatus: () -> Unit,
+    detailConnected: Boolean,
+    onOpenSystemHeadsetSettings: () -> Unit,
 ) {
-    IconButton(onClick = onRefreshStatus) {
-        Icon(
-            imageVector = SymbolIcons.Refresh,
-            contentDescription = stringResource(R.string.refresh_status),
-        )
-    }
-    IconButton(onClick = onOpenPodImageConfig) {
-        Icon(
-            imageVector = SymbolIcons.Edit,
-            modifier = Modifier.size(23.dp),
-            contentDescription = stringResource(R.string.custom_pod_images),
-        )
+    GlassIconButton(
+        onClick = {
+            if (detailConnected) onOpenSystemHeadsetSettings()
+        },
+    ) {
+        if (detailConnected) {
+            Icon(
+                imageVector = MiuixIcons.Settings,
+                contentDescription = stringResource(R.string.click_action_system_settings),
+            )
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Settings,
+                contentDescription = stringResource(R.string.click_action_system_settings),
+                tint = MiuixTheme.colorScheme.disabledOnSurface,
+            )
+        }
     }
 }
 
@@ -665,4 +689,5 @@ private val restartScopeOptions = listOf(
     RestartScope("com.android.bluetooth", "Bluetooth"),
     RestartScope("com.milink.service", "MiLink Service"),
     RestartScope("com.xiaomi.bluetooth", "Mi Bluetooth"),
+    RestartScope("com.android.settings", "Settings"),
 )

@@ -62,6 +62,12 @@ fun AncSwitch(
     smartAncLevel: NoiseControlMode? = null,
     compact: Boolean = false,
     ancModes: List<AncModeOption> = emptyList(),
+    /**
+     * Whether the earbud has adaptive noise cancellation as a mode of its own. OPPO buds put
+     * it behind its own button next to plain noise cancellation; MOONDROP buds model adaptive
+     * as one of the [ancModes] tiers instead, so they leave this off.
+     */
+    adaptiveModeEnabled: Boolean = false,
     transparencyVocalEnhancement: Boolean = false,
     onTransparencyVocalEnhancementChange: ((Boolean) -> Unit)? = null,
     enabled: Boolean = true
@@ -121,12 +127,24 @@ fun AncSwitch(
                 offIconRes = R.drawable.ic_openanc_off,
                 onIconRes = R.drawable.ic_openanc_on,
                 label = stringResource(R.string.noise_cancellation_title),
-                isSelected = ancStatus.isNoiseCancellation(),
+                isSelected = ancStatus.isNoiseCancellation() && !(adaptiveModeEnabled && ancStatus == NoiseControlMode.ADAPTIVE),
                 onClick = { onAncModeChange(AncStrength.resolveTarget(lastAncStrength, supportedAncModes)) },
                 modifier = Modifier.weight(1f),
                 compact = compact,
                 enabled = enabled
             )
+            if (adaptiveModeEnabled) {
+                AncButton(
+                    offIconRes = R.drawable.ic_adaptive_off,
+                    onIconRes = R.drawable.ic_adaptive_on,
+                    label = stringResource(R.string.adaptive_title),
+                    isSelected = ancStatus == NoiseControlMode.ADAPTIVE,
+                    onClick = { onAncModeChange(NoiseControlMode.ADAPTIVE) },
+                    modifier = Modifier.weight(1f),
+                    compact = compact,
+                    enabled = enabled
+                )
+            }
             AncButton(
                 offIconRes = R.drawable.ic_closeanc_off,
                 onIconRes = R.drawable.ic_closeanc_on,

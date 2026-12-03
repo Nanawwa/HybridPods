@@ -1,5 +1,6 @@
 package com.nanawwa.hybridpods.device
 
+import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.pods.AncImplementation
 import com.nanawwa.hybridpods.pods.NoiseControlMode
 
@@ -67,14 +68,15 @@ object OppoModels {
      * Deliberately conservative: the ENCO family has shipped ANC in four different shapes
      * (single NC, NC+tiers, smart NC, adaptive), so the declared set is the plain
      * off/NC/transparency trio and every extra tier is opened only when the device reports
-     * it. The product id can tighten this afterwards.
+     * it. The session switches to the model's real capabilities, and [ancModes] for the
+     * strength row, once the product id has been read.
      */
     val conservativeCaps: CapabilityProfile = CapabilityProfile(
         key = "oppo_conservative",
         adaptiveSupported = false,
         ancImplementation = AncImplementation.STANDARD,
         ancModes = listOf(
-            AncModeOption(NoiseControlMode.NOISE_CANCELLATION, 0),
+            AncModeOption(NoiseControlMode.NOISE_CANCELLATION, R.string.noise_cancellation_title),
         ),
         gainSupported = false,
         ledSupported = false,
@@ -84,6 +86,21 @@ object OppoModels {
         dualConnectionSupported = true,
         spatialAudioSupported = false,
         batteryForm = BatteryForm.TWS_THREE_WAY,
+    )
+
+    /**
+     * The noise-cancellation tiers an OPPO bud offers, for the ANC control's strength row.
+     *
+     * The official control offers the same four tiers — smart, light, medium, deep — on
+     * every OPPO model, so this does not vary by model. Adaptive noise cancellation is
+     * deliberately absent: on OPPO buds it is a mode behind its own button (gated on
+     * `DeviceCapabilities.adaptiveSupported`), not a strength tier.
+     */
+    val ancModes: List<AncModeOption> = listOf(
+        AncModeOption(NoiseControlMode.NOISE_CANCELLATION_SMART, R.string.noise_cancellation_smart),
+        AncModeOption(NoiseControlMode.NOISE_CANCELLATION_LIGHT, R.string.noise_cancellation_light),
+        AncModeOption(NoiseControlMode.NOISE_CANCELLATION_MEDIUM, R.string.noise_cancellation_medium),
+        AncModeOption(NoiseControlMode.NOISE_CANCELLATION_DEEP, R.string.noise_cancellation_deep),
     )
 
     /**

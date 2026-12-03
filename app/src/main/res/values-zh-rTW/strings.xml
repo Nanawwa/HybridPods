@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">HybridPods</string>
-    <string name="app_subtitle">水月雨布丁適配 HyperOS</string>
+    <string name="app_subtitle">為 HyperOS 提供水月雨與 OPPO 耳機控制</string>
     <string name="pod_info">耳機資訊</string>
-    <string name="about">關於 HyperDrop</string>
+    <string name="about">關於 HybridPods</string>
     <string name="settings">設定</string>
     <string name="module">模組</string>
     <string name="earphones">耳機</string>
@@ -38,7 +38,7 @@
     <string name="pod_case">耳機盒</string>
     <string name="batt_left_pod">左</string>
     <string name="batt_right_pod">右</string>
-    <string name="waiting_for_pod">等待水月雨布丁連線...</string>
+    <string name="waiting_for_pod">等待耳機連線…</string>
     <string name="select_device">選擇藍牙裝置</string>
     <string name="no_paired_devices">未找到已配對的裝置</string>
     <string name="bluetooth_disabled">請開啟藍牙</string>

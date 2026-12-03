@@ -33,8 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.nanawwa.hybridpods.R
-import com.nanawwa.hybridpods.config.EarphonePref
-import com.nanawwa.hybridpods.config.PodImageResource
+import com.nanawwa.hybridpods.artwork.EarphonePref
+import com.nanawwa.hybridpods.artwork.PodImageResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
