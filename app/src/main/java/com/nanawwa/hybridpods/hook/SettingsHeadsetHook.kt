@@ -706,6 +706,10 @@ object SettingsHeadsetHook : HookContext() {
     /** The page's own accent, sampled once from the native selected caption. */
     private var nativeAccentColor: Int? = null
     private const val ANC_LABEL_ROW_TAG = "hyperdrop_anc_three_labels_v2"
+    private val NATIVE_ANC_CAPTION_LABELS = setOf(
+        "自适应", "轻度", "均衡", "深度",
+        "Adaptive", "Light", "Balanced", "Deep",
+    )
     private const val SETTINGS_PACKAGE = "com.android.settings"
     private const val APP_SETTINGS_KEY = "hyperdrop_app_settings"
     private const val DEVICE_CONTROL_KEY = "hyperdrop_device_control"
@@ -776,7 +780,8 @@ object SettingsHeadsetHook : HookContext() {
         // the fourth left the remaining three stuck at 4-column positions, so they sat left of
         // centre. Hide that row wholesale and put a weighted three-way row in its slot instead —
         // the fragment never touches views it did not create.
-        captionRow.visibility = View.GONE
+        val nativeCaptionRows = findNativeAncCaptionRows(ancLayout)
+        (listOf(captionRow) + nativeCaptionRows).distinct().forEach { it.visibility = View.GONE }
 
         val host = captionRow.parent as? ViewGroup ?: ancLayout
         val existing = (0 until host.childCount)
@@ -826,13 +831,38 @@ object SettingsHeadsetHook : HookContext() {
             rails = listOfNotNull(rail, secondRail),
             labels = labels,
             modes = tiers,
-            hiddenFrameworkViews = emptyList(),
+            hiddenFrameworkViews = (listOf(captionRow) + nativeCaptionRows).distinct(),
             captionRow = row,
             nativeCaptionRow = captionRow,
         )
         puddingAncUi[fragment] = ui
         applyNativeAncRow(ui)
-        Log.w(TAG, "native anc rail: ${tiers.size} points, own caption row labels=${labels.map { it.text }}")
+        Log.w(
+            TAG,
+            "native anc rail: ${tiers.size} points, hiddenNativeCaptionRows=${nativeCaptionRows.size + 1}, " +
+                "own caption row labels=${labels.map { it.text }}",
+        )
+    }
+
+    /**
+     * Some HyperOS builds place the four stock ANC captions in a sibling row rather than in
+     * the `ancAdjustText` view. Hide those rows too; otherwise the custom three-tier captions
+     * appear below the still-visible Adaptive/Light/Balanced/Deep labels.
+     */
+    private fun findNativeAncCaptionRows(root: View): List<View> {
+        val rows = mutableListOf<View>()
+        fun visit(view: View) {
+            if (view !is ViewGroup) return
+            val nativeLabels = (0 until view.childCount)
+                .mapNotNull { view.getChildAt(it) as? TextView }
+                .mapNotNull { it.text?.toString()?.trim() }
+                .filter { it in NATIVE_ANC_CAPTION_LABELS }
+                .distinct()
+            if (view.tag != ANC_LABEL_ROW_TAG && nativeLabels.size >= 3) rows += view
+            for (index in 0 until view.childCount) visit(view.getChildAt(index))
+        }
+        visit(root)
+        return rows
     }
 
     /**
