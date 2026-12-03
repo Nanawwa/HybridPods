@@ -5,6 +5,7 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,10 +66,12 @@ fun PodStatus(
                 val whole = batteryParams.left?.takeIf { it.isConnected }
                     ?: batteryParams.case?.takeIf { it.isConnected }
                     ?: batteryParams.left ?: batteryParams.case
-                BatteryColumn(
+                // Laid out across the full width instead of in one centred column: a lone
+                // cell in a one-third slot leaves two thirds of the card empty, and the
+                // row reads naturally as "battery 100%".
+                BatteryRow(
                     label = stringResource(R.string.batt_whole_device),
                     pod = whole,
-                    wearState = null,
                     modifier = Modifier.weight(1f),
                     compact = compact
                 )
@@ -190,6 +193,59 @@ private fun BatteryColumn(
                 modifier = Modifier.size(24.dp)
             )
         }
+    }
+}
+
+/**
+ * One battery cell laid out horizontally: icon, level, then label.
+ *
+ * Used for earbuds that report a single whole-device level (headband and neckband models).
+ * The vertical [BatteryColumn] belongs to a row of two or three cells, where the narrow
+ * column shape is what keeps the cells aligned; alone it leaves most of the card blank.
+ */
+@Composable
+private fun BatteryRow(
+    label: String,
+    pod: PodParams?,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val isConnected = pod != null && pod.isConnected
+    val level = pod?.battery ?: 0
+
+    var lastKnownLevel by remember { mutableIntStateOf(100) }
+    if (level > 0) {
+        lastKnownLevel = level
+    }
+
+    val displayLevel = if (isConnected) "$level%" else "-"
+    val iconLevel = if (isConnected) level else lastKnownLevel
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = themedPainterResource(
+                getBatteryIconRes(iconLevel, if (isConnected) pod?.isCharging == true else false)
+            ),
+            contentDescription = "$label $displayLevel",
+            modifier = Modifier.size(if (compact) 20.dp else 26.dp),
+        )
+        Text(
+            text = displayLevel,
+            fontSize = if (compact) 15.sp else 20.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (isConnected) Color.Unspecified else Color.Gray,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+        Text(
+            text = label,
+            fontSize = if (compact) 12.sp else 14.sp,
+            color = Color.Gray,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
