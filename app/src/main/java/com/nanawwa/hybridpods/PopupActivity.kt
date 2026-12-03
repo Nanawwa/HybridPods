@@ -199,6 +199,16 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
         productId = productId.value,
     )
 
+    // The popup needs both vendors' views of the same earbud: OPPO's model drives game mode,
+    // Hi-Res and the adaptive button, while MOONDROP's drives the ANC strength row and the
+    // battery layout. A PUDDING three-tier row laid over EDGE 2's tiers is exactly what the
+    // popup used to do, so the row is now read from the profile instead.
+    val moondropProfile = remember(deviceName.value) {
+        com.nanawwa.hybridpods.device.DeviceRegistry.profileFor(deviceName.value)
+    }
+    val popupAncModes = moondropProfile.capabilities.ancModes
+    val popupBatteryForm = moondropProfile.capabilities.batteryForm
+
     val broadcastReceiver = remember {
         object : BroadcastReceiver() {
             override fun onReceive(p0: Context?, p1: Intent?) {
@@ -410,6 +420,8 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
                                 onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
                                 onMore = onMore,
                                 onDone = visibility::dismiss,
+                                ancModes = popupAncModes,
+                                batteryForm = popupBatteryForm,
                                 adaptiveModeEnabled = capabilities.adaptiveSupported,
                                 card = card,
                                 button = button,
@@ -424,6 +436,8 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
                                 onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
                                 onMore = onMore,
                                 onDone = visibility::dismiss,
+                                ancModes = popupAncModes,
+                                batteryForm = popupBatteryForm,
                                 adaptiveModeEnabled = capabilities.adaptiveSupported,
                                 card = card,
                                 button = button,
@@ -484,6 +498,8 @@ private fun PortraitPopupBody(
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
     onMore: () -> Unit,
     onDone: () -> Unit,
+    ancModes: List<com.nanawwa.hybridpods.device.AncModeOption>,
+    batteryForm: com.nanawwa.hybridpods.device.BatteryForm,
     adaptiveModeEnabled: Boolean,
     card: Modifier,
     button: Modifier,
@@ -493,6 +509,7 @@ private fun PortraitPopupBody(
         AppearanceCard(modifier = card) {
             PodStatus(
                 batteryParams,
+                batteryForm = batteryForm,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
             )
         }
@@ -501,6 +518,7 @@ private fun PortraitPopupBody(
             AncSwitch(
                 ancStatus = ancMode,
                 onAncModeChange = onAncModeChange,
+                ancModes = ancModes,
                 adaptiveModeEnabled = adaptiveModeEnabled,
                 transparencyVocalEnhancement = transparencyVocalEnhancement,
                 onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange
@@ -538,6 +556,8 @@ private fun LandscapePopupBody(
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
     onMore: () -> Unit,
     onDone: () -> Unit,
+    ancModes: List<com.nanawwa.hybridpods.device.AncModeOption>,
+    batteryForm: com.nanawwa.hybridpods.device.BatteryForm,
     adaptiveModeEnabled: Boolean,
     card: Modifier,
     button: Modifier,
@@ -559,6 +579,7 @@ private fun LandscapePopupBody(
             AppearanceCard(modifier = card) {
                 PodStatus(
                     batteryParams,
+                    batteryForm = batteryForm,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                     compact = true
                 )
@@ -569,6 +590,7 @@ private fun LandscapePopupBody(
                     ancMode,
                     onAncModeChange = onAncModeChange,
                     compact = true,
+                    ancModes = ancModes,
                     adaptiveModeEnabled = adaptiveModeEnabled,
                     transparencyVocalEnhancement = transparencyVocalEnhancement,
                     onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange
