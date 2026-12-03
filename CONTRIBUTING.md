@@ -6,7 +6,7 @@
 那里列出的「已知问题」会直接影响你判断某个功能是否真的可用。
 
 ```bash
-./gradlew testDebugUnitTest     # 192 个测试，应全部通过
+./gradlew testDebugUnitTest     # run all unit tests
 ./gradlew assembleDebug         # 应产出 APK
 ```
 

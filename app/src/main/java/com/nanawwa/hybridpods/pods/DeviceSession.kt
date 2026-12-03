@@ -2124,11 +2124,18 @@ class DeviceSession {
     }
 
     fun setRegularBatteryLevel(level: Int) {
-        try {
-            val service = getObjectField(mContext, "mAdapterService")
+        if (!::mDevice.isInitialized) return
+        runCatching {
+            // Android Bluetooth stacks expose this differently across releases. Prefer
+            // BluetoothDevice's own hidden API before probing AdapterService internals.
+            callMethod(mDevice, "setBatteryLevel", level)
+        }.recoverCatching {
+            val service = listOf("mAdapterService", "mService")
+                .firstNotNullOfOrNull { field -> runCatching { getObjectField(mContext, field) }.getOrNull() }
+                ?: throw it
             callMethod(service, "setBatteryLevel", mDevice, level, false)
-        } catch (e: Exception) {
-            Log.e(TAG, "setRegularBatteryLevel failed", e)
+        }.onFailure {
+            Log.w(TAG, "setRegularBatteryLevel unsupported on this Bluetooth stack: ${it.message}")
         }
     }
 

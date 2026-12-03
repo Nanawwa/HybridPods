@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +59,12 @@ internal fun EarphoneHeroArtwork(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.FillWidth,
     showStaticWhileLoading: Boolean = true,
+    /**
+     * The bundled picture to show when the user has not picked one and no model is
+     * downloaded. A MOONDROP earbud has a per-model image in the catalogue, so passing it
+     * here is the difference between "this model" and a generic grey placeholder.
+     */
+    @DrawableRes fallbackResId: Int = R.drawable.img_box,
 ) {
     var hasShownFallback by remember { mutableStateOf(false) }
 
@@ -124,7 +131,7 @@ internal fun EarphoneHeroArtwork(
         ) {
             // Keep the hero measured at the same size while waiting for the first frame.
             Image(
-                painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
+                painter = rememberArtworkPainter(boxImagePath, fallbackResId),
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().alpha(staticAlpha),
                 contentScale = contentScale,

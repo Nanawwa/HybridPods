@@ -151,6 +151,8 @@
     <string name="conflict_switch">切換</string>
 
     <string name="debug_title">偵錯選項</string>
+    <string name="debug_device_simulator_entry">虛擬裝置模擬器</string>
+    <string name="debug_disconnect_real_device_first">請先中斷真實耳機連線，再啟動模擬裝置。</string>
     <string name="debug_summary">用模擬耳機測試多裝置適配</string>
     <string name="debug_page_title">偵錯選項</string>
     <string name="debug_simulate_device">模擬連線裝置</string>

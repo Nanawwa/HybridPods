@@ -152,6 +152,8 @@
     <string name="conflict_switch">切换</string>
 
     <string name="debug_title">调试选项</string>
+    <string name="debug_device_simulator_entry">虚拟设备模拟器</string>
+    <string name="debug_disconnect_real_device_first">请先断开真实耳机，再启动模拟设备。</string>
     <string name="debug_summary">用模拟耳机测试多设备适配</string>
     <string name="debug_page_title">调试选项</string>
     <string name="debug_simulate_device">模拟连接设备</string>
@@ -238,9 +240,9 @@
     <string name="earphone_disconnected">已断开</string>
     <string name="earphone_disconnect">断开</string>
     <string name="import_melody_images">资源图片导入</string>
-    <string name="import_melody_images_summary">从欢律导入耳机型号图片</string>
-    <string name="import_melody_images_hint">请提前在欢律中连接一次耳机。</string>
-    <string name="import_melody_images_empty">未找到欢律耳机型号图片。</string>
+    <string name="import_melody_images_summary">从欢律 / 水月雨官方 App 导入耳机型号图片</string>
+    <string name="import_melody_images_hint">请提前在欢律或水月雨官方 App 中连接一次耳机。</string>
+    <string name="import_melody_images_empty">未找到欢律或水月雨 App 的耳机型号图片。</string>
     <string name="import_melody_images_root_required">请检查 ROOT 权限。</string>
     <string name="import_melody_images_action">一键导入</string>
     <string name="appearance_back">返回</string>

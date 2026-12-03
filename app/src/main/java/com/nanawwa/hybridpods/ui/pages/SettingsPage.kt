@@ -31,6 +31,7 @@ fun SettingsPage(
     onOpenBehavior: () -> Unit = {},
     onOpenMiscellaneous: () -> Unit = {},
     onOpenLeAudio: () -> Unit = {},
+    onOpenDeviceSimulator: () -> Unit = {},
     onOpenAbout: () -> Unit = {}
 ) {
     val languageOptions = listOf(
@@ -79,6 +80,7 @@ fun SettingsPage(
                     selectedIndex = appLanguage.value.coerceIn(languageOptions.indices),
                     onSelectedIndexChange = onAppLanguageChange,
                 )
+                AppearanceAction(title = stringResource(R.string.debug_device_simulator_entry), onClick = onOpenDeviceSimulator)
                 AppearanceAction(title = stringResource(R.string.about), onClick = onOpenAbout)
             }
         }

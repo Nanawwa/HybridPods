@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavEntryBuilder
 import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import com.nanawwa.hybridpods.OppoPodsApp
 import com.nanawwa.hybridpods.R
 import com.nanawwa.hybridpods.bluetooth.EarphoneAddresses
@@ -56,6 +57,7 @@ import com.nanawwa.hybridpods.bluetooth.isLeAudioOnly
 import com.nanawwa.hybridpods.bluetooth.isOppoEarphoneName
 import com.nanawwa.hybridpods.bluetooth.queryConnectedEarphones
 import com.nanawwa.hybridpods.config.ConfigManager
+import com.nanawwa.hybridpods.device.SimulatedDevice
 import com.nanawwa.hybridpods.config.NotificationPopupBottom
 import com.nanawwa.hybridpods.config.A2dpPreferences
 import com.nanawwa.hybridpods.artwork.PodImagePrefs
@@ -67,6 +69,7 @@ import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.EqDevicePreset
 import com.nanawwa.hybridpods.pods.WearState
 import com.nanawwa.hybridpods.pods.WearStatus
+import com.nanawwa.hybridpods.pods.VirtualDeviceSession
 import com.nanawwa.hybridpods.pods.detectDeviceCapabilities
 import com.nanawwa.hybridpods.peq.PeqCommunityCatalog
 import com.nanawwa.hybridpods.peq.PeqEditorPage
@@ -83,6 +86,7 @@ import com.nanawwa.hybridpods.ui.pages.A2dpParametersPage
 import com.nanawwa.hybridpods.ui.pages.EqualizerPage
 import com.nanawwa.hybridpods.ui.pages.MoreEarphoneFeaturesPage
 import com.nanawwa.hybridpods.ui.pages.RfcommDebugPage
+import com.nanawwa.hybridpods.ui.pages.DebugPage
 import com.nanawwa.hybridpods.ui.pages.ThemeSettingsPage
 import com.nanawwa.hybridpods.ui.pages.BehaviorSettingsPage
 import com.nanawwa.hybridpods.ui.pages.DeviceInterconnectionSettingsPage
@@ -151,6 +155,8 @@ sealed interface Screen : NavKey {
     data class Hearing(val address: String) : Screen
     @Serializable
     data object RfcommDebug : Screen
+    @Serializable
+    data object DeviceSimulator : Screen
 }
 
 private const val LE_AUDIO_ADDRESSES_PREF = "le_audio_classic_addresses"
@@ -207,6 +213,8 @@ fun MainUI(
     val popupSettings = rememberConnectionPopupSettings(prefs)
     var notificationPopupBottom by remember(prefs) { mutableStateOf(NotificationPopupBottom.load(prefs)) }
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
+    var simulatedDevices by remember(prefs) { mutableStateOf(ConfigManager.simulatedDevices()) }
+    var simulatorConnectingAddress by remember { mutableStateOf<String?>(null) }
     val autoGameMode = remember { mutableStateOf(appConfig.autoGameMode) }
     val autoSwitchAudioOutput = remember { mutableStateOf(appConfig.autoSwitchAudioOutput) }
     val milinkCardFeatures = remember { mutableStateOf(appConfig.milinkCardFeatures) }
@@ -616,6 +624,9 @@ fun MainUI(
                             earphonePrefs.value = PodImagePrefs.upsertConnected(prefs, xposedService, address, deviceName)
                         }
                         hookConnected.value = true
+                        if (VirtualDeviceSession.activeAddress().equals(address, ignoreCase = true)) {
+                            simulatorConnectingAddress = null
+                        }
                         val openAtStartup = awaitingStartupDetails && backStack.lastOrNull() == Screen.Main
                         awaitingStartupDetails = false
                         if (pendingPopupDetails || openAtStartup) {
@@ -787,7 +798,7 @@ fun MainUI(
             this.putExtra("status", status)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -797,7 +808,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -807,7 +818,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -838,7 +849,7 @@ fun MainUI(
             putExtra("device", controlDevice)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -850,7 +861,7 @@ fun MainUI(
             this.putExtra("mode", normalizedMode)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -860,7 +871,7 @@ fun MainUI(
             this.putExtra("preset", preset)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -881,7 +892,7 @@ fun MainUI(
             putExtra("max_value", maxValue)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -893,7 +904,7 @@ fun MainUI(
             )
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -903,7 +914,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -915,7 +926,7 @@ fun MainUI(
             this.putExtra("level", normalized)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -926,7 +937,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -939,7 +950,7 @@ fun MainUI(
             this.putExtra("index", 0)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -953,7 +964,7 @@ fun MainUI(
             this.putExtra("index", 0)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -964,7 +975,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -975,7 +986,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -986,7 +997,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -997,7 +1008,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -1007,7 +1018,7 @@ fun MainUI(
             this.putExtra("enabled", enabled)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            context.sendBroadcast(this)
+            sendPodIntent(context, this)
         }
     }
 
@@ -1028,7 +1039,7 @@ fun MainUI(
                 putExtra("device", device)
                 setPackage("com.android.bluetooth")
                 addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                context.sendBroadcast(this)
+                sendPodIntent(context, this)
             }
         }
     }
@@ -1242,6 +1253,7 @@ fun MainUI(
                 onOpenMiscellaneous = { backStack.openScreen(Screen.Main, Screen.MiscellaneousSettings) },
                 onOpenTheme = { backStack.openScreen(Screen.Main, Screen.Theme) },
                 onOpenLeAudio = { backStack.openScreen(Screen.Main, Screen.LeAudio) },
+                onOpenDeviceSimulator = { backStack.openScreen(Screen.Main, Screen.DeviceSimulator) },
                 onOpenAbout = { backStack.openScreen(Screen.Main, Screen.About) },
                 showRestartScopeDialog = showRestartScopeDialog,
                 restartingScopes = restartingScopes,
@@ -1265,6 +1277,61 @@ fun MainUI(
                         top = padding.calculateTopPadding(),
                         bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
                     ),
+                )
+            }
+        }
+        entry<Screen.DeviceSimulator> { screen ->
+            AppearanceDetailScaffold(
+                title = stringResource(R.string.debug_device_simulator_entry),
+                onBack = { backStack.closeScreen(screen) },
+                scrollBehavior = MiuixScrollBehavior(),
+            ) { padding ->
+                DebugPage(
+                    modifier = Modifier.overScrollVertical(),
+                    contentPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
+                    ),
+                    simulatedDevices = simulatedDevices,
+                    connectedAddress = VirtualDeviceSession.activeAddress().takeIf { VirtualDeviceSession.isConnected() }.orEmpty(),
+                    connectingAddress = simulatorConnectingAddress,
+                    onAddProfile = { profile ->
+                        val suffix = (1..255).firstOrNull { value ->
+                            val address = "02:00:00:00:00:${value.toString(16).uppercase().padStart(2, '0')}"
+                            simulatedDevices.none { it.address.equals(address, ignoreCase = true) }
+                        } ?: return@DebugPage
+                        val address = "02:00:00:00:00:${suffix.toString(16).uppercase().padStart(2, '0')}"
+                        val device = SimulatedDevice(
+                            profileId = profile.id,
+                            address = address,
+                            displayName = profile.displayName,
+                            createdAt = System.currentTimeMillis(),
+                        )
+                        simulatedDevices = simulatedDevices + device
+                        ConfigManager.updateSimulatedDevices(prefs, xposedService, simulatedDevices)
+                    },
+                    onConnectDevice = { device ->
+                        if (hookConnected.value && !VirtualDeviceSession.isActive()) {
+                            Toast.makeText(context, R.string.debug_disconnect_real_device_first, Toast.LENGTH_SHORT).show()
+                        } else {
+                            simulatorConnectingAddress = device.address
+                            VirtualDeviceSession.connect(context, device)
+                        }
+                    },
+                    onDisconnectDevice = { device ->
+                        if (VirtualDeviceSession.activeAddress().equals(device.address, ignoreCase = true)) {
+                            VirtualDeviceSession.disconnect(context)
+                        }
+                        simulatorConnectingAddress = null
+                    },
+                    onRemoveDevice = { device ->
+                        if (VirtualDeviceSession.activeAddress().equals(device.address, ignoreCase = true)) {
+                            VirtualDeviceSession.disconnect(context)
+                            simulatorConnectingAddress = null
+                        }
+                        simulatedDevices = simulatedDevices.filterNot { it.address.equals(device.address, ignoreCase = true) }
+                        ConfigManager.updateSimulatedDevices(prefs, xposedService, simulatedDevices)
+                    },
                 )
             }
         }
@@ -1364,7 +1431,7 @@ fun MainUI(
                         setPackage("com.android.bluetooth")
                         putExtra("enabled", it)
                         addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                        context.sendBroadcast(this)
+                        sendPodIntent(context, this)
                     }
                 },
                 forceHeadsetIcon = forceHeadsetIcon,
@@ -1551,7 +1618,7 @@ fun MainUI(
                 }
             }
         }
-        entry<Screen.Equalizer> {
+        entry<Screen.Equalizer>(transition = NavTransitions.None) {
             AppearanceDetailScaffold(
                 title = stringResource(R.string.eq_preset_title),
                 onBack = { backStack.closeScreen(Screen.Equalizer) },
@@ -1644,6 +1711,10 @@ private fun wearStateFromExtra(value: Int): WearState? {
 }
 
 private fun sendBluetoothModuleBroadcast(context: Context, action: String) {
+    if (VirtualDeviceSession.isActive()) {
+        VirtualDeviceSession.handle(context, Intent(action))
+        return
+    }
     listOf("com.android.bluetooth", "com.xiaomi.bluetooth").forEach { packageName ->
         Intent(action).apply {
             setPackage(packageName)
@@ -1651,6 +1722,44 @@ private fun sendBluetoothModuleBroadcast(context: Context, action: String) {
             context.sendBroadcast(this)
         }
     }
+}
+
+private val SIMULATED_DEVICE_COMMANDS = setOf(
+    OppoPodsAction.ACTION_ANC_SELECT,
+    OppoPodsAction.ACTION_CYCLE_ANC,
+    OppoPodsAction.ACTION_GAME_MODE_SET,
+    OppoPodsAction.ACTION_HI_RES_SET,
+    OppoPodsAction.ACTION_TRANSPARENCY_VOCAL_ENHANCEMENT_SET,
+    OppoPodsAction.ACTION_SPATIAL_AUDIO_SET,
+    OppoPodsAction.ACTION_EQ_PRESET_SET,
+    OppoPodsAction.ACTION_EQ_PRESET_SAVE,
+    OppoPodsAction.ACTION_EQ_PRESET_DELETE,
+    OppoPodsAction.ACTION_PEQ_QUERY,
+    OppoPodsAction.ACTION_PEQ_WRITE,
+    OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET,
+    OppoPodsAction.ACTION_DUAL_CONNECTION_SET,
+    OppoPodsAction.ACTION_GAIN_LEVEL_SET,
+    OppoPodsAction.ACTION_LED_STATE_SET,
+    OppoPodsAction.ACTION_PROMPT_TONE_SET,
+    OppoPodsAction.ACTION_PROMPT_VOLUME_SET,
+    OppoPodsAction.ACTION_HEAD_TRACKING_SET,
+    OppoPodsAction.ACTION_LHDC_SET,
+    OppoPodsAction.ACTION_LC3_SET,
+    OppoPodsAction.ACTION_LDAC_SET,
+    OppoPodsAction.ACTION_RFCOMM_LOG_CONNECT,
+    OppoPodsAction.ACTION_RFCOMM_LOG_DISCONNECT,
+    OppoPodsAction.ACTION_RFCOMM_LOG_CLEAR,
+    OppoPodsAction.ACTION_RFCOMM_DEBUG_SEND,
+    OppoPodsAction.ACTION_CONNECT_POD_REQUEST,
+    OppoPodsAction.ACTION_DISCONNECT_POD_REQUEST,
+)
+
+private fun sendPodIntent(context: Context, intent: Intent) {
+    if (VirtualDeviceSession.isActive() && intent.action in SIMULATED_DEVICE_COMMANDS) {
+        VirtualDeviceSession.handle(context, intent)
+        return
+    }
+    context.sendBroadcast(intent)
 }
 
 private fun isLauncherIconHidden(context: Context): Boolean {

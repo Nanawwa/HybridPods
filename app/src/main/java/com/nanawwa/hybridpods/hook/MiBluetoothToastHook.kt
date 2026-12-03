@@ -54,6 +54,21 @@ object MiBluetoothToastHook : HookContext() {
         }
 
         @SuppressLint("WrongConstant")
+        /**
+         * Resolves one of this module's strings by name rather than by the compiled R constant.
+         *
+         * This code runs inside the Bluetooth process, whose own resource table has nothing to
+         * do with ours. The R.string constants are inlined to their numeric ids at compile
+         * time, so asking the module context for that id can land on whatever string happens
+         * to occupy the same slot in the host table — the notification's buttons came out
+         * labelled with two unrelated settings strings that way. Looking the id up by name in
+         * the module's own package removes the guess.
+         */
+        fun moduleString(context: Context, moduleContext: Context, name: String): String {
+            val id = moduleContext.resources.getIdentifier(name, "string", BuildConfig.APPLICATION_ID)
+            return if (id != 0) runCatching { moduleContext.getString(id) }.getOrDefault(name) else name
+        }
+
         fun createPodsNotification(
             bluetoothDevice: BluetoothDevice?,
             context: Context,
@@ -229,7 +244,7 @@ object MiBluetoothToastHook : HookContext() {
                     }
                     val disconnectParcel = Notification.Action.Builder(
                         Icon.createWithResource(context, android.R.drawable.ic_delete),
-                        moduleContext.getString(R.string.notification_btn_disconnect),
+                        moduleString(context, moduleContext, "notification_btn_disconnect"),
                         PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
                     ).build()
                     // A single circular close affordance stays on the card itself — that is
@@ -254,7 +269,7 @@ object MiBluetoothToastHook : HookContext() {
                         }
                         textButton {
                             addActionInfo {
-                                val ancLabel = moduleContext.getString(R.string.cycle_anc)
+                                val ancLabel = moduleString(context, moduleContext, "cycle_anc")
                                 val ancAction = Notification.Action.Builder(
                                     Icon.createWithResource(context, android.R.drawable.ic_lock_silent_mode),
                                     ancLabel,
@@ -264,7 +279,7 @@ object MiBluetoothToastHook : HookContext() {
                                 actionTitle = ancLabel
                             }
                             addActionInfo {
-                                val disconnectLabel = moduleContext.getString(R.string.notification_btn_disconnect)
+                                val disconnectLabel = moduleString(context, moduleContext, "notification_btn_disconnect")
                                 val disconnectAction = Notification.Action.Builder(
                                     Icon.createWithResource(context, android.R.drawable.ic_delete),
                                     disconnectLabel,
@@ -301,7 +316,7 @@ object MiBluetoothToastHook : HookContext() {
                                 addAction(
                                     Notification.Action.Builder(
                                         Icon.createWithResource(context, android.R.drawable.ic_delete),
-                                        moduleContext.getString(R.string.notification_btn_disconnect),
+                                        moduleString(context, moduleContext, "notification_btn_disconnect"),
                                         PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592),
                                     ).build()
                                 )

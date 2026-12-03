@@ -40,7 +40,9 @@ object RfcommLogBridge {
             addAction(OppoPodsAction.ACTION_RFCOMM_LOG_DISCONNECT)
             addAction(OppoPodsAction.ACTION_RFCOMM_LOG_CLEAR)
         }
-        context.applicationContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        // When installed from Application.attach() the Application is not attached yet, so
+        // applicationContext is still null and calling it threw an NPE inside the hook.
+        (context.applicationContext ?: context).registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         Log.i("HybridPods-LogBridge") { "rfcomm log bridge installed in $source" }
     }
 }

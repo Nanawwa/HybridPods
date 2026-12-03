@@ -151,6 +151,8 @@
     <string name="conflict_switch">Switch</string>
 
     <string name="debug_title">Debug options</string>
+    <string name="debug_device_simulator_entry">Virtual device simulator</string>
+    <string name="debug_disconnect_real_device_first">Disconnect the real earphone before starting a simulation.</string>
     <string name="debug_summary">Test multi-device support with simulated headphones</string>
     <string name="debug_page_title">Debug options</string>
     <string name="debug_simulate_device">Simulate a connected device</string>
@@ -239,9 +241,9 @@
     <string name="earphone_battery_percentage">%1$d%%</string>
     <string name="earphone_battery_unknown">—</string>
     <string name="import_melody_images">Import artwork</string>
-    <string name="import_melody_images_summary">Import model images from HeyTap Headset</string>
-    <string name="import_melody_images_hint">Please connect the earphones once in HeyTap Headset first.</string>
-    <string name="import_melody_images_empty">No HeyTap Headset model images found.</string>
+    <string name="import_melody_images_summary">Import model images from HeyTap Headset or MOONDROP Link</string>
+    <string name="import_melody_images_hint">Please connect the earphones once in HeyTap Headset or MOONDROP Link first.</string>
+    <string name="import_melody_images_empty">No HeyTap Headset or MOONDROP Link model images found.</string>
     <string name="import_melody_images_root_required">Please check ROOT permission.</string>
     <string name="import_melody_images_action">Import All</string>
     <string name="appearance_back">Back</string>

@@ -10,7 +10,9 @@ import androidx.compose.ui.res.painterResource
 
 @Composable
 internal fun rememberArtworkPainter(path: String?, fallback: Int, sampleSize: Int = 1): Painter =
-    remember(path, sampleSize) {
+    // fallback is part of the key: the same path with a different bundled image must
+    // produce a different painter, otherwise switching models keeps the old placeholder.
+    remember(path, sampleSize, fallback) {
         path?.let {
             runCatching {
                 val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }

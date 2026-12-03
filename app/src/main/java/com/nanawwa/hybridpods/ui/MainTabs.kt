@@ -175,6 +175,7 @@ internal fun MainTabsScaffold(
     onOpenMiscellaneous: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenLeAudio: () -> Unit,
+    onOpenDeviceSimulator: () -> Unit,
     onOpenAbout: () -> Unit,
     showRestartScopeDialog: Boolean,
     restartingScopes: Boolean,
@@ -342,6 +343,7 @@ internal fun MainTabsScaffold(
                         onOpenMiscellaneous = onOpenMiscellaneous,
                         onOpenTheme = onOpenTheme,
                         onOpenLeAudio = onOpenLeAudio,
+                        onOpenDeviceSimulator = onOpenDeviceSimulator,
                         onOpenAbout = onOpenAbout,
                     )
                 }
@@ -702,6 +704,7 @@ private fun SettingsTabPage(
     onOpenMiscellaneous: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenLeAudio: () -> Unit,
+    onOpenDeviceSimulator: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
@@ -732,6 +735,7 @@ private fun SettingsTabPage(
             onOpenMiscellaneous = onOpenMiscellaneous,
             onOpenTheme = onOpenTheme,
             onOpenLeAudio = onOpenLeAudio,
+            onOpenDeviceSimulator = onOpenDeviceSimulator,
             onOpenAbout = onOpenAbout,
         )
     }

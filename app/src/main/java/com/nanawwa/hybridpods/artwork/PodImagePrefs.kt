@@ -103,13 +103,32 @@ object PodImagePrefs {
     }
 
     /**
-     * [find] with a fallback to the most recently connected earphone. The system hooks
-     * sometimes only know that *an* earphone is connected (a status-bar battery update, an
-     * island refresh) without its address; showing the latest earphone's picture is still
-     * better than the generic placeholder, which is what HyperDrop relied on.
+     * [find] with a fallback to the most recently connected earphone — but only when the
+     * caller has no address at all.
+     *
+     * The system hooks sometimes only know that *an* earphone is connected (a status-bar
+     * battery update, an island refresh) without its address; showing the latest earphone's
+     * picture is better than the generic placeholder there. With a real address, however, a
+     * miss must stay a miss: falling back to the most recent record showed one earphone's
+     * photo for a different earphone, which is the "wrong picture" bug users reported when a
+     * second (OPPO) earbud was connected after a MOONDROP one.
      */
     fun findOrLatest(prefs: SharedPreferences, address: String): EarphonePref? =
-        find(prefs, address) ?: load(prefs).maxByOrNull { it.lastConnectedAt }
+        selectForAddress(load(prefs), address)
+
+    /**
+     * Pure selection rule behind [findOrLatest], kept separate so it can be unit-tested
+     * without Android's SharedPreferences.
+     *
+     * - blank address  -> the most recently connected record (or null when there is none)
+     * - non-blank address -> exactly that record, or null when it is unknown
+     */
+    internal fun selectForAddress(history: List<EarphonePref>, address: String): EarphonePref? =
+        if (address.isBlank()) {
+            history.maxByOrNull { it.lastConnectedAt }
+        } else {
+            history.firstOrNull { it.address.equals(address, ignoreCase = true) }
+        }
 
     fun imageDir(context: Context): File = File(context.filesDir, IMAGE_DIR).apply { mkdirs() }
 

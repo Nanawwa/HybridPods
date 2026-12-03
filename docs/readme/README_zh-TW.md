@@ -124,7 +124,9 @@ OPPO 那條走 OPOv1，各做一個模組，裝了兩個就會互相搶控制通
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
 ./gradlew assembleDebug          # 產出於 app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest      # 192 個單元測試
+./gradlew testDebugUnitTest      # 執行完整單元測試
+./gradlew assembleDebug          # 建置可本機安裝的 Debug APK
+./gradlew assembleRelease       # 建置最佳化 Release 版本
 ```
 
 環境：AGP 9.5.3 · Gradle 9.6.1 · Kotlin 2.4.21 · JDK 25 · compileSdk 37 · minSdk 35 · LSPosed API 102.0.0

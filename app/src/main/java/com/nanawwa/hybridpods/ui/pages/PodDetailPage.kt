@@ -143,6 +143,19 @@ fun PodDetailPage(
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    // The bundled picture for this model. The hero falls back to a generic placeholder when
+    // the user has not picked a picture and no 3D model is downloaded, which made every
+    // MOONDROP earbud look like the same white charging case.
+    val bundledBoxImage = remember(podName) {
+        val profile = com.nanawwa.hybridpods.device.DeviceModels.match(podName)
+        val resolved = com.nanawwa.hybridpods.config.DeviceImageCatalog.resolve(profile?.imageKey).box
+        android.util.Log.i(
+            "HybridPods-Img",
+            "bundled image: podName='$podName' profile=${profile?.id} imageKey=${profile?.imageKey} res=0x${resolved.toString(16)}",
+        )
+        resolved
+    }
+
     // Codecs (LC3 / LDAC / LHDC) are mutually exclusive in firmware. Route their switches
     // through a guard that asks before switching a conflicting codec off.
     val exclusion = rememberMutualExclusionState()
@@ -214,6 +227,7 @@ fun PodDetailPage(
                 EarphoneHeroArtwork(
                     boxImagePath = boxImagePath,
                     modelFile = modelFile,
+                    fallbackResId = bundledBoxImage,
                     description = podName,
                     isActive = artworkActive,
                     showStaticWhileLoading = false,
@@ -265,7 +279,8 @@ fun PodDetailPage(
                     dualDeviceSupported = dualDeviceSupported,
                     onOpenEqualizer = onOpenEqualizer,
                     onOpenMoreFeatures = onOpenMoreFeatures,
-                    capabilities = capabilities
+                    capabilities = capabilities,
+batteryForm = batteryForm,
                 )
                 moondropControlItems(
                     gainLevel = gainLevel,
@@ -310,6 +325,7 @@ fun PodDetailPage(
             EarphoneHeroArtwork(
                 boxImagePath = boxImagePath,
                 modelFile = modelFile,
+                fallbackResId = bundledBoxImage,
                 description = podName,
                 isActive = artworkActive,
                 showStaticWhileLoading = false,
@@ -347,7 +363,8 @@ fun PodDetailPage(
             dualDeviceSupported = dualDeviceSupported,
             onOpenEqualizer = onOpenEqualizer,
             onOpenMoreFeatures = onOpenMoreFeatures,
-            capabilities = capabilities
+            capabilities = capabilities,
+batteryForm = batteryForm,
         )
         moondropControlItems(
             gainLevel = gainLevel,

@@ -125,7 +125,9 @@ Once enabled, whenever the official app process is alive and the earbuds are con
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
 ./gradlew assembleDebug          # output in app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest      # 192 unit tests
+./gradlew testDebugUnitTest      # run the complete unit-test suite
+./gradlew assembleDebug          # build a locally installable debug APK
+./gradlew assembleRelease       # build the optimized release variant
 ```
 
 Toolchain: AGP 9.5.3 · Gradle 9.6.1 · Kotlin 2.4.21 · JDK 25 · compileSdk 37 · minSdk 35 · LSPosed API 102.0.0

@@ -12,8 +12,10 @@ HybridPods 是 [HyperDrop](https://github.com/C1-000/HyperDrop)（水月雨 / MO
 [OppoPods](https://github.com/1812z/OppoPods)（OPPO / OnePlus / realme，OPOv1 协议）的融合。
 **一个 LSPosed 模块同时驱动两家耳机**，`applicationId = com.nanawwa.hybridpods`。
 
-代码编译通过、192 个单测全过、能出 APK。**但融合后的整体仍未上过真机** —— 两边的协议实现各自
-有真机依据（见 §5），把它们装进同一个进程这件事本身没有验证过。
+截至 2026-12-03，代码构建通过，**211 个单测通过**，Debug APK 已安装到小米 24122RKC7C
+（ADB 序列号 4a06a58a），并观察到 MOONDROP EDGE 2 保持系统蓝牙连接。模块详情页实机截图显示
+三种 ANC 模式、三档 ANC 子模式及 100% 电量布局。该截图只验证了可见 UI 与连接状态，
+**不证明 ANC 指令、电量来源、图片导入或 OPPO 协议已端到端工作**。
 
 ⚠️ 接手第一件事：读 §6「已知问题」。那里列的是"看起来能用但其实没验证"的地方。
 
@@ -143,7 +145,7 @@ app/src/main/java/com/nanawwa/hybridpods/
 ### 能信
 
 ```bash
-./gradlew testDebugUnitTest    # 192 个测试全过
+./gradlew testDebugUnitTest    # 211 个测试全过（2026-12-03 本机验证）
 ./gradlew assembleDebug        # 构建通过，产出 app-debug.apk
 ```
 
@@ -166,7 +168,7 @@ app/src/main/java/com/nanawwa/hybridpods/
 
 | 项 | 状态 |
 |---|---|
-| **融合后的整体** | **零真机验证**。两家各自有真机依据，装进同一进程没有 |
+| **融合后的整体** | 已在小米真机安装并观察 EDGE 2 详情页；只确认连接及显示布局，ANC/电量/协议仍需行为级验证 |
 | OPPO 真机 | OppoPods 有实测基础，但**本仓库的 OPPO 路径没有独立验证过** |
 | GATT 传输 | 零真机验证（MOONDROP 的 BLE 路径） |
 | EDGE 2 PEQ | 有真机抓包（见 §6.2），但**融合后没重测** |
@@ -180,7 +182,8 @@ app/src/main/java/com/nanawwa/hybridpods/
 
 ### 6.1 【高】融合后没有跑过真机
 
-这是最大的风险。两边的代码各自能工作，但"同一个模块里同时存在"这件事本身没有验证。
+这是最大的风险。已确认模块在一台真机上安装运行且 EDGE 2 维持系统连接；尚未完成控制指令端到端检查，
+更没有 OPPO 真机和跨厂商切换/双连接验证。
 最可能出问题的地方：
 - `HookEntry` 同时装载了 MOONDROP 与 OPPO 的 hook（尤其是 `com.android.bluetooth` 进程里 4 个 hook）
 - `DeviceSession` 与 `OppoSession` 各自持有 receiver / socket / 状态
@@ -243,7 +246,7 @@ HyperDrop 有调试用的虚拟设备功能。`DevicePickerPage` 保留了显示
 
 | 优先级 | 任务 | 预估 |
 |---|---|---|
-| P0 | **真机验证**：MOONDROP + OPPO 各一台，连接/ANC/电量/日志 | 需要硬件 |
+| P0 | **行为级真机验证**：MOONDROP + OPPO 各一台，ANC/电量/图片导入/日志 | 需要硬件与页面交互 |
 | P0 | 验证两家耳机先后连接时，前一个会话是否彻底释放 | 需要硬件 |
 | P1 | OPPO 机型表逐款核对能力位（至少覆盖常见型号） | 1–2 天 |
 | P1 | `OppoModels.ancModes` 改成按机型表生成 | 半天 |
@@ -261,7 +264,7 @@ HyperDrop 有调试用的虚拟设备功能。`DevicePickerPage` 保留了显示
 #   sdk.dir=<your Android SDK path>
 
 ./gradlew assembleDebug        # 产出 app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 192 个测试
+./gradlew testDebugUnitTest    # 当前 211 个测试（以测试报告为准）
 ```
 
 - AGP 9.5.3 / Kotlin 2.4.21 / Gradle 9.6.1 / compileSdk 37 / minSdk 35

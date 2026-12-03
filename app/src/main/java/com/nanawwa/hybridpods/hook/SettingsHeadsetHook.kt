@@ -24,6 +24,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.nanawwa.hybridpods.BuildConfig
 import com.nanawwa.hybridpods.device.DeviceRegistry
+import com.nanawwa.hybridpods.pods.AncStrength
 import com.nanawwa.hybridpods.pods.NoiseControlMode
 import com.nanawwa.hybridpods.pods.toUiStatus
 import com.nanawwa.hybridpods.utils.miuiStrongToast.data.BatteryParams
@@ -36,13 +37,23 @@ object SettingsHeadsetHook : HookContext() {
     private const val TAG = "HybridPods-Settings"
     const val ACTION_OPEN_BT_DEVICE_DETAILS = "com.nanawwa.hybridpods.action.OPEN_BT_DEVICE_DETAILS"
     const val EXTRA_DEVICE_ADDRESS = "device_address"
-    private const val SETTINGS_REFRESH_INTERVAL_MS = 3_000L
     private val MODULE_PACKAGE = BuildConfig.APPLICATION_ID
     private const val PUDDING_IMAGE_NAME = "builtin_img_box.png"
     private const val PREFS_NAME = "hybridpods_milink_state"
     private val knownOppoAddresses = linkedSetOf<String>()
+    // WeakHashMap's iterators throw NoSuchElementException when a collection happens during
+    // iteration (its iterator skips entries whose referent was cleared). That is not an
+    // academic hazard here: it crashed the whole Settings process while a battery broadcast was
+    // being handled, which the user saw as the headset page flashing and vanishing. Every read
+    // goes through these snapshot helpers, which hold the map's own lock while copying.
     private val batteryViews = WeakHashMap<Any, BluetoothDevice>()
     private val headsetFragments = WeakHashMap<Any, Boolean>()
+
+    private fun batteryViewSnapshot(): List<Pair<Any, BluetoothDevice>> =
+        synchronized(batteryViews) { batteryViews.entries.map { it.key to it.value } }
+
+    private fun headsetFragmentSnapshot(): List<Any> =
+        synchronized(headsetFragments) { headsetFragments.keys.toList() }
     private var context: Context? = null
     private var receiverRegistered = false
     private var controlYielded = false
@@ -51,6 +62,12 @@ object SettingsHeadsetHook : HookContext() {
     private var currentName: String? = null
     private var currentBattery: BatteryParams = BatteryParams()
     private var currentAnc = 1
+    /**
+     * Last ANC strength used, so re-entering noise cancellation restores it. Read lazily: the
+     * object is constructed before HookEntry assigns [prefs].
+     */
+    private var lastAncStrength = 4
+    private var lastAncStrengthLoaded = false
     private var currentTransparencyVocalEnhancement = false
     private var proxyCheckSupportCalls = 0
     private var proxySetCommonCommandCalls = 0
@@ -58,32 +75,10 @@ object SettingsHeadsetHook : HookContext() {
     private var proxyGetCommonConfigCalls = 0
     private val refreshHandler = Handler(Looper.getMainLooper())
 
-    /**
-     * The settings page does not push battery updates on its own schedule, so while a
-     * supported earbud's fragment is on screen the module refreshes it periodically. The
-     * loop stops itself when the fragment goes away, and [startPeriodicRefresh] is
-     * idempotent so both the create and the service-connected paths can call it.
-     */
-    private var refreshLoopStarted = false
-    private val refreshRunnable = object : Runnable {
-        override fun run() {
-            if (headsetFragments.keys.any { isOppoFragment(it) }) {
-                requestBluetoothStatus("settings-periodic")
-                refreshHandler.postDelayed(this, SETTINGS_REFRESH_INTERVAL_MS)
-            } else {
-                refreshLoopStarted = false
-                Log.d(TAG, "settings periodic refresh stopped: no active fragment")
-            }
-        }
-    }
-
-    private fun startPeriodicRefresh() {
-        if (refreshLoopStarted) return
-        refreshLoopStarted = true
-        refreshHandler.removeCallbacks(refreshRunnable)
-        refreshHandler.postDelayed(refreshRunnable, SETTINGS_REFRESH_INTERVAL_MS)
-        Log.d(TAG, "settings periodic refresh started")
-    }
+    // Status reaches this page as broadcasts from the Bluetooth process (battery, ANC,
+    // connect/disconnect). There is deliberately no poll here: HyperDrop never had one, and
+    // a 3s tick would call updateAncUi() on the fragment, repainting the native four-dot
+    // widget just after the overlay had hidden it — a visible flash every three seconds.
 
     override fun onHook() {
         hookDeviceDetailsBridge()
@@ -92,6 +87,7 @@ object SettingsHeadsetHook : HookContext() {
         hookServiceProxy()
         hookBatteryView()
         hookFragmentState()
+        hookFragmentAncRefresh()
         hookDeviceProfilesSettings()
         hookBypassXiaomiHeadsetPage()
         hookRfcommLogBridge()
@@ -399,7 +395,7 @@ object SettingsHeadsetHook : HookContext() {
                 registerStatusReceiver(ctx)
                 Log.d(TAG, "Battery.<init> device=${device.describe()} isOppo=${isOppoPod(device)} ctx=$ctx currentBattery=${settingsBatteryString()}")
                 if (!isOppoPod(device)) return@hookConstructorAfter
-                batteryViews[instance ?: return@hookConstructorAfter] = device
+                synchronized(batteryViews) { batteryViews[instance ?: return@hookConstructorAfter] = device }
                 requestBluetoothStatus("battery-init")
                 updateBatteryView(instance)
                 Log.d(TAG, "MiuiHeadsetBattery registered address=${device.address}")
@@ -408,7 +404,7 @@ object SettingsHeadsetHook : HookContext() {
 
         runCatching {
             hookBefore(findMethod("com.android.settings.bluetooth.tws.MiuiHeadsetBattery", "onBatteryChanged", String::class.java)) {
-                val device = batteryViews[instance]
+                val device = synchronized(batteryViews) { batteryViews[instance] }
                 Log.d(TAG, "Battery.onBatteryChanged(String) original=${args[0]} mappedDevice=${device.describe()} isOppo=${isOppoPod(device)} forced=${settingsBatteryString()}")
                 if (!isOppoPod(device)) return@hookBefore
                 result = null
@@ -417,15 +413,36 @@ object SettingsHeadsetHook : HookContext() {
         }.onFailure { Log.w(TAG, "hook MiuiHeadsetBattery.onBatteryChanged(String) skipped", it) }
     }
 
+    /**
+     * The fragment repaints its own ANC widget from updateAncUi() every time a status
+     * broadcast arrives: it rewrites the four native captions, re-shows their row and resets
+     * the rail to four points. Re-assert our three-tier layout immediately afterwards so the
+     * page never flickers back to the framework's four-step control.
+     */
+    private fun hookFragmentAncRefresh() {
+        runCatching {
+            hookAfter(
+                findMethod(
+                    "com.android.settings.bluetooth.MiuiHeadsetFragment",
+                    "updateAncUi",
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType!!,
+                ),
+            ) {
+                val fragment = instance ?: return@hookAfter
+                puddingAncUi[fragment]?.let { applyNativeAncRow(it) }
+            }
+        }.onFailure { Log.w(TAG, "hook MiuiHeadsetFragment.updateAncUi skipped", it) }
+    }
+
     private fun hookFragmentState() {
         runCatching {
             hookAfter(findMethodByParamCount("com.android.settings.bluetooth.MiuiHeadsetFragment", "onCreateView", 3)) {
                 registerStatusReceiver(runCatching { getObjectField(instance, "mActivity") as? Context }.getOrNull())
                 Log.d(TAG, "Fragment.onCreateView after ${fragmentDebug(instance)} isOppo=${isOppoFragment(instance)}")
                 if (!isOppoFragment(instance)) return@hookAfter
-                instance?.let { headsetFragments[it] = true }
+                instance?.let { synchronized(headsetFragments) { headsetFragments[it] = true } }
                 requestBluetoothStatus("fragment-create")
-                startPeriodicRefresh()
                 injectFragmentStatus(instance)
                 scheduleFragmentProductImagePatch(instance)
             }
@@ -435,9 +452,8 @@ object SettingsHeadsetHook : HookContext() {
             hookAfter(findMethodByParamCount("com.android.settings.bluetooth.MiuiHeadsetFragment", "onServiceConnected", 0)) {
                 Log.d(TAG, "Fragment.onServiceConnected after ${fragmentDebug(instance)} isOppo=${isOppoFragment(instance)}")
                 if (!isOppoFragment(instance)) return@hookAfter
-                instance?.let { headsetFragments[it] = true }
+                instance?.let { synchronized(headsetFragments) { headsetFragments[it] = true } }
                 requestBluetoothStatus("service-connected")
-                startPeriodicRefresh()
                 injectFragmentStatus(instance)
                 scheduleFragmentProductImagePatch(instance)
             }
@@ -466,6 +482,44 @@ object SettingsHeadsetHook : HookContext() {
                 }
             }
         }.onFailure { Log.w(TAG, "hook MiuiHeadsetFragment.handleConnectMmaFailed skipped", it) }
+
+        // The page sets the rail's dot count itself in onCreateView — `setPointCount(4)` on both
+        // rails — after our install has already run, so the count is overwritten before the
+        // first draw and the rail stays at four dots. The Xposed args list is read-only, so the
+        // count is re-applied straight after the call instead of being rewritten inside it.
+        runCatching {
+            hookAfter(findMethod(
+                "com.android.settings.bluetooth.MiuiHeadsetAncAdjustView",
+                "setPointCount", Int::class.javaPrimitiveType!!,
+            )) {
+                val fragment = headsetFragmentSnapshot().lastOrNull { isOppoFragment(it) } ?: return@hookAfter
+                val tiers = ancTierModes()
+                if (tiers.isEmpty()) return@hookAfter
+                val view = instance as? View ?: return@hookAfter
+                val field = view.javaClass.getDeclaredField("mPointCount").apply { isAccessible = true }
+                if (field.getInt(view) != tiers.size) {
+                    field.setInt(view, tiers.size)
+                    view.requestLayout()
+                    view.invalidate()
+                    Log.w(TAG, "mPointCount forced ${tiers.size} on ${view.javaClass.simpleName}")
+                }
+            }
+        }.onFailure { Log.w(TAG, "hook MiuiHeadsetAncAdjustView.setPointCount skipped", it) }
+
+        // updateAncUi() is the fragment's own "redraw the rail" entry point: it runs from
+        // onCreateView, from every ANC broadcast and from refreshStatus. It un-hides the
+        // native rail and its four captions, so the overlay has to re-assert itself after
+        // each call or the card ends up showing both controls at once.
+        runCatching {
+            hookAfter(findMethod("com.android.settings.bluetooth.MiuiHeadsetFragment", "updateAncUi", String::class.java, Boolean::class.javaPrimitiveType!!)) {
+                if (!isOppoFragment(instance)) return@hookAfter
+                puddingAncUi[instance]?.let { ui ->
+                    // Re-assert everything the fragment just overwrote: dot count, captions and
+                    // selection. Skipping this left the rail at four dots with stock labels.
+                    applyNativeAncRow(ui)
+                }
+            }
+        }.onFailure { Log.w(TAG, "hook MiuiHeadsetFragment.updateAncUi skipped", it) }
 
         hookFragmentAncCommand("updateAncMode", Int::class.javaPrimitiveType!!, Boolean::class.javaPrimitiveType!!) { commandArgs ->
             oppoAncFromSettings(commandArgs[0] as? Int ?: 0)
@@ -582,7 +636,7 @@ object SettingsHeadsetHook : HookContext() {
     }
 
     private fun updateBatteryViews() {
-        batteryViews.keys.toList().forEach { view ->
+        batteryViewSnapshot().forEach { (view, _) ->
             runCatching { updateBatteryView(view) }
                 .onFailure { Log.w(TAG, "update battery view failed", it) }
         }
@@ -595,7 +649,7 @@ object SettingsHeadsetHook : HookContext() {
     }
 
     private fun updateFragments() {
-        headsetFragments.keys.toList().forEach { fragment ->
+        headsetFragmentSnapshot().forEach { fragment ->
             if (isOppoFragment(fragment)) {
                 injectFragmentStatus(fragment)
             }
@@ -630,14 +684,29 @@ object SettingsHeadsetHook : HookContext() {
      * list the labels were built from, instead of assuming one model's three tiers.
      */
     private data class PuddingAncUi(
-        val controlRow: LinearLayout,
+        /** The native MiuiHeadsetAncAdjustView (the dot rail), plus the wind-noise twin. */
+        val rails: List<View>,
+        /** The captions still shown under the rail, one per tier, in display order. */
         val labels: List<TextView>,
         val modes: List<NoiseControlMode>,
+        /** Native captions beyond the tier count, hidden so the kept ones spread evenly. */
         val hiddenFrameworkViews: List<View>,
+        /** The row holding [labels]; shown and hidden together with the rails. */
+        val captionRow: ViewGroup? = null,
+        /**
+         * The page's own four-caption row. The fragment re-shows it from updateAncUi() after
+         * our install, which left the native 自适应/轻度/均衡/深度 captions floating above our
+         * three labels; it must be hidden again on every refresh, not only once.
+         */
+        val nativeCaptionRow: ViewGroup? = null,
     )
 
     private val puddingAncUi = WeakHashMap<Any, PuddingAncUi>()
+
+    /** The page's own accent, sampled once from the native selected caption. */
+    private var nativeAccentColor: Int? = null
     private const val ANC_LABEL_ROW_TAG = "hyperdrop_anc_three_labels_v2"
+    private const val SETTINGS_PACKAGE = "com.android.settings"
     private const val APP_SETTINGS_KEY = "hyperdrop_app_settings"
     private const val DEVICE_CONTROL_KEY = "hyperdrop_device_control"
 
@@ -650,181 +719,290 @@ object SettingsHeadsetHook : HookContext() {
      */
     private fun ensurePuddingThreeModeUi(fragment: Any?) {
         val root = runCatching { callMethod(fragment, "getView") as? View }.getOrNull() ?: return
-        val apply = { installPuddingThreeModeUi(fragment, root) }
-        root.post(apply)
-        listOf(120L, 320L, 700L, 1_500L, 3_000L).forEach { root.postDelayed(apply, it) }
+        // HyperOS always inflates a three-cell battery row (left / right / case), even for a
+        // one-piece headphone. Trim it to the model's declared battery form on every refresh,
+        // because the fragment re-inflates its own state each time.
+        runCatching { applySystemBatteryForm(root, fragment) }
+            .onFailure { Log.w(TAG, "battery form not applied", it) }
+        // One install is enough: the row is cached per fragment and later calls only refresh
+        // its colours. Running the full install on a delay schedule re-added the view on every
+        // tick, which is what made the row flash on builds where the labels never matched.
+        root.post { installPuddingThreeModeUi(fragment, root) }
     }
 
     private fun installPuddingThreeModeUi(fragment: Any?, root: View) {
         if (fragment == null || !isOppoFragment(fragment)) return
 
         puddingAncUi[fragment]?.let { existing ->
-            existing.hiddenFrameworkViews.forEach { it.visibility = View.GONE }
-            updatePuddingThreeModeUi(fragment, existing)
+            applyNativeAncRow(existing)
             return
         }
 
-        val all = mutableListOf<View>()
-        walkViews(root) { all += it }
-
-        val knownAncLabels = setOf(
-            "自适应", "轻度", "均衡", "深度",
-            "自適應", "輕度", "均衡", "深度",
-            "Smart", "Light", "Medium", "Deep",
-            // Include labels left by earlier HyperDrop patches so an upgrade can repair
-            // an already-mutated Settings process without requiring another reboot.
-            "基础", "基礎", "抗风噪", "抗風噪",
-        )
-        val namedLabels = all.filterIsInstance<TextView>().filter {
-            it.tag != ANC_LABEL_ROW_TAG && it.text?.toString()?.trim() in knownAncLabels
+        // Drive HyperOS' own rail instead of painting a replacement over it. The headset page
+        // ships MiuiHeadsetAncAdjustView (a custom-drawn n-dot rail) plus four captions, and the
+        // rail already does everything right: drag, tap, haptics, accent colour, RTL, animation.
+        //
+        // Its shape is fixed by one bytecode constant in MiuiHeadsetFragment.onCreateView:
+        // `const/4 v6, #int 4` then `setPointCount(4)` for both rails. The rail indexes from 0
+        // and reports through AncLevelChangeListener.onAncLevelChange(index), which the fragment
+        // turns into updateAncLevel("0100"/"0101"/"0102"/"0103"/"0104"). Those are exactly the
+        // level codes this hook already intercepts, so a three-point rail needs no touch code of
+        // our own — set the count and the existing updateAncLevel bridge does the rest.
+        val settingsRes = root.resources
+        val idAncLayout = settingsRes.getIdentifier("anclayout", "id", SETTINGS_PACKAGE)
+        // ancAdjust is the LinearLayout *holding* the rail; the rail itself is ancAdjustView.
+        // ancAdjustView2 is the wind-noise twin — both get the count.
+        val idAncAdjustView = settingsRes.getIdentifier("ancAdjustView", "id", SETTINGS_PACKAGE)
+        val idAncAdjustView2 = settingsRes.getIdentifier("ancAdjustView2", "id", SETTINGS_PACKAGE)
+        val idAncAdjustText = settingsRes.getIdentifier("ancAdjustText", "id", SETTINGS_PACKAGE)
+        if (idAncLayout == 0 || idAncAdjustView == 0 || idAncAdjustText == 0) {
+            Log.w(TAG, "native anc skipped: missing ids layout=$idAncLayout rail=$idAncAdjustView text=$idAncAdjustText")
+            return
         }
-        if (namedLabels.isEmpty()) return
+        val ancLayout = root.findViewById<ViewGroup>(idAncLayout) ?: return
+        val rail = root.findViewById<View>(idAncAdjustView) ?: return
+        val secondRail = if (idAncAdjustView2 != 0) root.findViewById<View>(idAncAdjustView2) else null
+        val captionRow = root.findViewById<ViewGroup>(idAncAdjustText) as? ViewGroup ?: return
 
-        // Pick the parent that owns most ANC labels.  On the user's HyperOS build the current
-        // broken state can expose only 基础/抗风噪, so do not require three named labels.
-        val labelsParent = namedLabels
-            .mapNotNull { it.parent as? ViewGroup }
-            .groupingBy { it }
-            .eachCount()
-            .maxByOrNull { it.value }
-            ?.key ?: return
-
-        val anchorY = namedLabels.map { screenY(it) }.average().toFloat()
-        val density = root.resources.displayMetrics.density
-        val rootWidth = root.width.takeIf { it > 0 } ?: root.resources.displayMetrics.widthPixels
-
-        // Preserve objects, only remove them from layout/drawing.
-        val frameworkLabelViews = mutableListOf<View>()
-        for (i in 0 until labelsParent.childCount) {
-            val child = labelsParent.getChildAt(i)
-            if (child is TextView || kotlin.math.abs(screenY(child) - anchorY) < 42f * density) {
-                frameworkLabelViews += child
-            }
-        }
-        if (frameworkLabelViews.isEmpty()) frameworkLabelViews.addAll(namedLabels)
-        frameworkLabelViews.forEach { it.visibility = View.GONE }
-
-        fun isAncestor(candidate: View, target: View): Boolean {
-            var p = target.parent
-            while (p is View) {
-                if (p === candidate) return true
-                p = p.parent
-            }
-            return false
+        val tiers = ancTierModes()
+        if (tiers.isEmpty()) {
+            Log.w(TAG, "native anc skipped: the earbud declares no anc tiers")
+            return
         }
 
-        // Hide the real four-dot slider.  Prefer actual SeekBar/vendor slider classes; use a
-        // geometry fallback only for non-container views immediately above the label row.
-        val sliderCandidates = all.filter { view ->
-            if (view === root || view === labelsParent || view is TextView || isAncestor(view, labelsParent)) return@filter false
-            val className = view.javaClass.name.lowercase()
-            val namedSlider = className.contains("seek") || className.contains("slider") || className.contains("progress")
-            val y = screenY(view)
-            val nearLabels = y >= anchorY - 145f * density && y <= anchorY + 18f * density
-            val wideAndShort = view !is ViewGroup &&
-                view.width >= (rootWidth * 0.42f).toInt() &&
-                view.height in (6f * density).toInt()..(90f * density).toInt()
-            nearLabels && (namedSlider || wideAndShort)
-        }
-        val frameworkSlider = sliderCandidates.minByOrNull { kotlin.math.abs(screenY(it) - anchorY) }
-        frameworkSlider?.visibility = View.GONE
+        // The native caption row is four fixed-width siblings written by the fragment's own
+        // updateAncUi() on every status change. Reusing those TextViews meant fighting it: our
+        // text was overwritten within a frame (the label visibly flashed back), and hiding only
+        // the fourth left the remaining three stuck at 4-column positions, so they sat left of
+        // centre. Hide that row wholesale and put a weighted three-way row in its slot instead —
+        // the fragment never touches views it did not create.
+        captionRow.visibility = View.GONE
 
-        val host = labelsParent.parent as? ViewGroup ?: labelsParent
-        val existingRow = (0 until host.childCount)
+        val host = captionRow.parent as? ViewGroup ?: ancLayout
+        val existing = (0 until host.childCount)
             .map { host.getChildAt(it) }
             .filterIsInstance<LinearLayout>()
             .firstOrNull { it.tag == ANC_LABEL_ROW_TAG }
 
-        val row = existingRow ?: LinearLayout(host.context).apply {
+        val row = existing ?: LinearLayout(host.context).apply {
             tag = ANC_LABEL_ROW_TAG
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.argb(18, 127, 127, 127))
-            }
+            // The rail places dot i at width/count*(i+0.5) — equal cells, each centred. A
+            // weighted row with no extra inset reproduces exactly that, so every caption sits
+            // under its own dot. An earlier version added side padding to "match" the native
+            // caption row and pushed all three right, which made the third dot untappable.
             layoutParams = if (host is LinearLayout) {
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
-                    topMargin = dp(4)
-                    bottomMargin = dp(6)
-                }
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
             } else {
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
             }
-            val titles = ancTierLabels()
-            titles.forEachIndexed { index, title ->
+            ancTierLabels().forEachIndexed { index, title ->
                 addView(TextView(context).apply {
                     text = title
                     gravity = Gravity.CENTER
-                    textSize = 15f
-                    setPadding(dp(5), dp(8), dp(5), dp(8))
+                    textSize = 13f
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                    setOnClickListener { selectPuddingAncLevel(fragment, index) }
+                    setOnClickListener { railAncSelect(fragment, index) }
                 })
             }
-            val insertAt = (host.indexOfChild(labelsParent) + 1).coerceIn(0, host.childCount)
+            val insertAt = (host.indexOfChild(captionRow) + 1).coerceIn(0, host.childCount)
             host.addView(this, insertAt)
         }
 
-        val customLabels = (0 until row.childCount).mapNotNull { row.getChildAt(it) as? TextView }
-        val tiers = ancTierModes()
-        if (customLabels.size != tiers.size) return
+        listOfNotNull(rail, secondRail).forEach { target ->
+            runCatching {
+                target.javaClass.getMethod("setPointCount", Int::class.javaPrimitiveType)
+                    .invoke(target, tiers.size)
+                val field = target.javaClass.getDeclaredField("mPointCount").apply { isAccessible = true }
+                if (field.getInt(target) != tiers.size) field.setInt(target, tiers.size)
+                target.requestLayout()
+                target.invalidate()
+            }.onFailure { Log.w(TAG, "setPointCount(${tiers.size}) failed", it) }
+        }
 
-        val hidden = (frameworkLabelViews + listOfNotNull(frameworkSlider)).distinct()
-        val ui = PuddingAncUi(row, customLabels, tiers, hidden)
+        val labels = (0 until row.childCount).mapNotNull { row.getChildAt(it) as? TextView }
+        val ui = PuddingAncUi(
+            rails = listOfNotNull(rail, secondRail),
+            labels = labels,
+            modes = tiers,
+            hiddenFrameworkViews = emptyList(),
+            captionRow = row,
+            nativeCaptionRow = captionRow,
+        )
         puddingAncUi[fragment] = ui
-        updatePuddingThreeModeUi(fragment, ui)
-        Log.d(TAG, "installed native-page PUDDING 3-segment ANC control hiddenFramework=${hidden.map { it.javaClass.simpleName }}")
+        applyNativeAncRow(ui)
+        Log.w(TAG, "native anc rail: ${tiers.size} points, own caption row labels=${labels.map { it.text }}")
     }
 
     /**
      * The noise-cancellation tiers the connected earbud declares, in display order.
      *
-     * This replaces a hardcoded PUDDING list: the settings page is one overlay for every
-     * MOONDROP model, and a PUDDING three-tier row laid over EDGE 2's four tiers both hid a
-     * real tier and highlighted the wrong one. The profile is the only thing that knows what
-     * the earbud has, so it drives the row.
+     * The profile lists modes in protocol order (basic, anti-wind, adaptive), which is the
+     * order the firmware enumerates them — not the order HyperOS draws them. [orderedTiers]
+     * puts them in the selector's own order so the rail reads 基础 / 自适应 / 抗风噪.
      */
     private fun ancTierModes(): List<NoiseControlMode> {
         val name = runCatching { currentName }.getOrNull().orEmpty()
         val declared = DeviceRegistry.profileFor(name).capabilities.ancModes.map { it.mode }
-        return declared.ifEmpty {
+        return orderedTiers(declared.ifEmpty {
             listOf(
                 NoiseControlMode.NOISE_CANCELLATION,
-                NoiseControlMode.NOISE_CANCELLATION_SMART,
                 NoiseControlMode.ADAPTIVE,
+                NoiseControlMode.NOISE_CANCELLATION_SMART,
             )
+        })
+    }
+
+    private fun orderedTiers(modes: List<NoiseControlMode>): List<NoiseControlMode> {
+        fun rank(mode: NoiseControlMode): Int = when (mode) {
+            NoiseControlMode.NOISE_CANCELLATION -> 0
+            NoiseControlMode.ADAPTIVE -> 1
+            NoiseControlMode.NOISE_CANCELLATION_SMART -> 2
+            NoiseControlMode.NOISE_CANCELLATION_LIGHT -> 3
+            NoiseControlMode.NOISE_CANCELLATION_MEDIUM -> 4
+            NoiseControlMode.NOISE_CANCELLATION_DEEP -> 5
+            else -> 6
+        }
+        return modes.distinct().sortedBy(::rank)
+    }
+
+    /**
+     * Labels for the rail captions, keyed on the mode rather than on a string resource.
+     *
+     * This hook runs inside the Settings process, whose resource table has nothing to do with
+     * the module's: the compiled R.string ids are just numbers there, and asking Settings for
+     * one returns whatever string or boolean occupies that slot — the row came out reading
+     * "false false false" that way.
+     */
+    private fun ancTierLabels(): List<String> = ancTierModes().map { mode ->
+        when (mode) {
+            NoiseControlMode.NOISE_CANCELLATION -> "基础"
+            NoiseControlMode.ADAPTIVE -> "自适应"
+            NoiseControlMode.NOISE_CANCELLATION_SMART -> "抗风噪"
+            NoiseControlMode.NOISE_CANCELLATION_LIGHT -> "轻度"
+            NoiseControlMode.NOISE_CANCELLATION_MEDIUM -> "均衡"
+            NoiseControlMode.NOISE_CANCELLATION_DEEP -> "深度"
+            else -> "降噪"
         }
     }
 
-    /** The localised labels for [ancTierModes], taken from each option's string resource. */
-    private fun ancTierLabels(): List<String> {
-        val ctx = context ?: return emptyList()
-        val name = runCatching { currentName }.getOrNull().orEmpty()
-        val options = DeviceRegistry.profileFor(name).capabilities.ancModes
-        if (options.isEmpty()) {
-            return listOf("基础", "抗风噪", "自适应")
+    /**
+     * Match the native (three-cell) battery row to the model's declared battery form.
+     * A SINGLE_DEVICE earbud reports one cell, so the right and case columns are hidden and
+     * the remaining cell keeps its weight and fills the row.
+     */
+    private fun applySystemBatteryForm(root: View, fragment: Any?) {
+        val deviceName = runCatching {
+            currentName?.takeIf { it.isNotBlank() }
+                ?: (getObjectField(fragment, "mDevice") as? BluetoothDevice)?.name
+        }.getOrNull().orEmpty()
+        val form = runCatching { DeviceRegistry.profileFor(deviceName).capabilities.batteryForm }
+            .getOrDefault(com.nanawwa.hybridpods.device.BatteryForm.TWS_THREE_WAY)
+        val single = form == com.nanawwa.hybridpods.device.BatteryForm.SINGLE_DEVICE
+        var changed = false
+        listOf("batteryright", "batterybox").forEach { name ->
+            val id = root.resources.getIdentifier(name, "id", SETTINGS_PACKAGE)
+            if (id == 0) return@forEach
+            val target = root.findViewById<View>(id) ?: return@forEach
+            val visibility = if (single) View.GONE else View.VISIBLE
+            if (target.visibility != visibility) {
+                target.visibility = visibility
+                changed = true
+            }
         }
-        return options.map { runCatching { ctx.getString(it.labelRes) }.getOrDefault("") }
+        if (single) {
+            // The single remaining cell still carries the framework's "左" caption; a one-piece
+            // device has no left/right, so name the cell for what it is.
+            val leftId = root.resources.getIdentifier("batteryleft", "id", SETTINGS_PACKAGE)
+            if (leftId != 0) {
+                root.findViewById<View>(leftId)?.let { left ->
+                    walkViews(left) { view ->
+                        if (view is TextView && view.text?.toString()?.trim() == "左") view.text = "电量"
+                    }
+                }
+            }
+        }
+        if (changed) Log.d(TAG, "battery form=$form name='$deviceName' single=$single")
     }
 
-    private fun selectPuddingAncLevel(fragment: Any?, index: Int) {
-        // Read the tier list this row was actually built with; an index past its end means the
-        // row is stale for the current earbud and must be rebuilt rather than guessing.
-        val tiers = puddingAncUi[fragment]?.modes ?: ancTierModes()
-        val tier = tiers.getOrNull(index) ?: return
-        // currentAnc and both senders speak the shared UI status integer, not the enum.
+    private fun applyNativeAncRow(ui: PuddingAncUi) {
+        ui.hiddenFrameworkViews.forEach { it.visibility = View.GONE }
+        // The fragment writes its four captions and re-shows their row from updateAncUi() on
+        // every status change; hide it here too, otherwise it reappears above our own row and
+        // the page shows two conflicting tiers ("自适应/轻度/均衡/深度" over 基础/自适应/抗风噪).
+        ui.nativeCaptionRow?.visibility = View.GONE
+
+        // The page's own onCreateView calls setPointCount(4) on both rails, and it runs after
+        // our install, so the shape has to be re-forced here on every refresh. mPointCount is
+        // the field setPointCount writes and onDraw reads; there is no other source of truth.
+        ui.rails.forEach { rail ->
+            runCatching {
+                val field = rail.javaClass.getDeclaredField("mPointCount").apply { isAccessible = true }
+                if (field.getInt(rail) != ui.modes.size) {
+                    field.setInt(rail, ui.modes.size)
+                    rail.requestLayout()
+                    rail.invalidate()
+                    Log.w(TAG, "mPointCount forced ${ui.modes.size} on ${rail.javaClass.simpleName}")
+                }
+            }.onFailure { Log.w(TAG, "mPointCount force failed", it) }
+        }
+
+        // The fragment writes its own four captions from updateAncUi() on every status change,
+        // so the labels have to be re-asserted here and not only at install time.
+        val labels = ancTierLabels()
+        ui.labels.forEachIndexed { index, view ->
+            val label = labels.getOrNull(index) ?: return@forEachIndexed
+            if (view.text?.toString()?.trim() != label) view.text = label
+            view.visibility = View.VISIBLE
+        }
+
+        val active = currentAnc in ui.modes.map { it.toUiStatus() }
+        ui.rails.forEach { it.visibility = if (active) View.VISIBLE else View.GONE }
+        // Captions and rail are one control: showing the words while the rail is hidden left
+        // three labels floating under the mode buttons with nothing to drag.
+        ui.captionRow?.visibility = if (active) View.VISIBLE else View.GONE
+
+        // Paint the caption of whichever tier is active. This is what makes the three words
+        // follow the earbud instead of sitting there as static text.
+        val selected = ui.modes.indexOfFirst { it.toUiStatus() == currentAnc }
+        val accent = nativeAccentColor ?: Color.rgb(48, 112, 214)
+        val normal = ui.labels.firstOrNull()?.context?.obtainStyledAttributes(
+            intArrayOf(android.R.attr.textColorPrimary)
+        )?.let { attrs ->
+            val color = attrs.getColor(0, Color.LTGRAY)
+            attrs.recycle()
+            color
+        } ?: Color.LTGRAY
+        ui.labels.forEachIndexed { index, label ->
+            val on = active && index == selected
+            label.setTextColor(if (on) accent else normal)
+            label.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+
+        if (!active) return
+
+        // The rail hides itself when ANC is off; only touch it while a flavour is selected.
+        val index = selected.coerceAtLeast(0)
+        ui.rails.forEach { rail ->
+            runCatching {
+                rail.javaClass.getMethod("setCurrentPointIndex", Int::class.javaPrimitiveType)
+                    .invoke(rail, index)
+                rail.invalidate()
+            }.onFailure { Log.w(TAG, "setCurrentPointIndex($index) failed", it) }
+        }
+    }
+
+    /** A caption was tapped: resolve the tier it stands for and send it down the normal path. */
+    private fun railAncSelect(fragment: Any?, index: Int) {
+        val tier = (puddingAncUi[fragment]?.modes ?: ancTierModes()).getOrNull(index) ?: return
         val mode = tier.toUiStatus()
         currentAnc = mode
         sendOppoAnc(mode)
         sendAncChanged(mode)
-        puddingAncUi[fragment]?.let { updatePuddingThreeModeUi(fragment, it) }
-        // Keep the native fragment's cached value in sync, but never let it redraw the old
-        // four-dot widget without immediately hiding it again.
+        puddingAncUi[fragment]?.let { applyNativeAncRow(it) }
         runCatching { callMethod(fragment, "updateAncUi", settingsAncLevel(), false) }
-        ensurePuddingThreeModeUi(fragment)
-        Log.d(TAG, "PUDDING native 3-mode selected index=$index mode=$mode")
+        Log.d(TAG, "native anc rail selected index=$index mode=$mode")
     }
 
     private fun updatePuddingThreeModeUi(fragment: Any?, ui: PuddingAncUi) {
@@ -833,14 +1011,19 @@ object SettingsHeadsetHook : HookContext() {
         // never shows "nothing selected" while a noise-cancellation flavour is active.
         val selected = ui.modes.indexOfFirst { it.toUiStatus() == currentAnc }.takeIf { it >= 0 } ?: 0
         val active = currentAnc in ui.modes.map { it.toUiStatus() }
-        ui.controlRow.visibility = if (active) View.VISIBLE else View.GONE
+        ui.rails.forEach { it.visibility = if (active) View.VISIBLE else View.GONE }
 
-        val colors = ui.controlRow.context.obtainStyledAttributes(
-            intArrayOf(android.R.attr.colorAccent, android.R.attr.textColorPrimary)
-        )
-        val accent = colors.getColor(0, Color.rgb(0, 122, 255))
-        val normal = colors.getColor(1, Color.DKGRAY)
-        colors.recycle()
+        // Take the accent from the page itself: the selected "降噪" caption is painted in it.
+        // android.R.attr.colorAccent resolves to a different (reddish) colour under Settings'
+        // theme, which made the selected tier look unrelated to the rest of the card.
+        val accent = nativeAccentColor ?: Color.rgb(48, 112, 214)
+        val normal = ui.rails.first().context.obtainStyledAttributes(
+            intArrayOf(android.R.attr.textColorPrimary)
+        ).let { attrs ->
+            val color = attrs.getColor(0, Color.LTGRAY)
+            attrs.recycle()
+            color
+        }
 
         ui.labels.forEachIndexed { index, label ->
             val isSelected = active && index == selected
@@ -1068,16 +1251,41 @@ object SettingsHeadsetHook : HookContext() {
             image to score
         }.maxByOrNull { it.second }?.first ?: return
 
-        val uri = Uri.parse("content://$MODULE_PACKAGE.podimages/$PUDDING_IMAGE_NAME")
+        // Draw THIS model's bundled artwork. The module ships one picture per MOONDROP model,
+        // but the hook used to force every model to the PUDDING box image, so an EDGE 2
+        // headphone showed a pair of earbuds and a charging case on the system page.
+        val modelName = currentName.orEmpty()
+        val modelRes = runCatching {
+            com.nanawwa.hybridpods.config.DeviceImageCatalog
+                .resolve(DeviceRegistry.profileFor(modelName).imageKey).box
+        }.getOrNull()
+        val modelBitmap = modelRes?.let { moduleResourceBitmap(ctx, it) }
         runCatching {
             candidate.adjustViewBounds = false
             candidate.scaleType = ImageView.ScaleType.CENTER_INSIDE
-            candidate.setImageURI(null)
-            candidate.setImageURI(uri)
-            candidate.tag = "HyperDropProductImage"
-            Log.d(TAG, "native headset product image replaced uri=$uri view=${candidate.javaClass.name} ${candidate.width}x${candidate.height}")
-        }.onFailure { Log.w(TAG, "replace native headset product image failed uri=$uri", it) }
+            if (modelBitmap != null) {
+                candidate.setImageURI(null)
+                candidate.setImageBitmap(modelBitmap)
+                candidate.tag = "HyperDropProductImage"
+                Log.d(TAG, "native headset product image replaced model='$modelName' res=0x${modelRes.toString(16)}")
+            } else {
+                val uri = Uri.parse("content://$MODULE_PACKAGE.podimages/$PUDDING_IMAGE_NAME")
+                candidate.setImageURI(null)
+                candidate.setImageURI(uri)
+                candidate.tag = "HyperDropProductImage"
+                Log.d(TAG, "native headset product image replaced uri=$uri model='$modelName'")
+            }
+        }.onFailure { Log.w(TAG, "replace native headset product image failed model='$modelName'", it) }
     }
+
+    /**
+     * Decode one of the module's own drawables from another process. Settings cannot read the
+     * module's resources directly, and the bundled per-model art only exists in the module apk.
+     */
+    private fun moduleResourceBitmap(context: Context, resId: Int): android.graphics.Bitmap? = runCatching {
+        val moduleContext = context.createPackageContext(MODULE_PACKAGE, Context.CONTEXT_IGNORE_SECURITY)
+        android.graphics.BitmapFactory.decodeResource(moduleContext.resources, resId)
+    }.getOrNull()
 
     private fun walkViews(root: View, action: (View) -> Unit) {
         action(root)
@@ -1201,11 +1409,25 @@ object SettingsHeadsetHook : HookContext() {
         return values.joinToString(",")
     }
 
+    private fun rememberedAncStrength(): Int {
+        if (!lastAncStrengthLoaded) {
+            lastAncStrengthLoaded = true
+            lastAncStrength = runCatching {
+                AncStrength.fromStatus(
+                    prefs.getInt(AncStrength.PREF_KEY_LAST_ANC_STRENGTH, AncStrength.defaultStatus()),
+                ).toUiStatus()
+            }.getOrDefault(4)
+        }
+        return lastAncStrength
+    }
+
     private fun oppoAncFromSettings(mode: Int): Int {
         return when (mode) {
             1 -> when (currentAnc) {
                 2, 4, 5 -> currentAnc
-                else -> 4 // entering ANC defaults to PUDDING adaptive ANC
+                // Re-entering noise cancellation restores the strength the user last picked in
+                // the module app instead of always jumping to adaptive.
+                else -> rememberedAncStrength()
             }
             2 -> 3 // transparency
             else -> 1 // off
@@ -1270,6 +1492,16 @@ object SettingsHeadsetHook : HookContext() {
     }
 
     private fun sendAncChanged(mode: Int) {
+        // Remember the last noise-cancellation strength chosen here so the group button can
+        // restore it after transparency/off. RemotePreferences is a read-only mirror in the
+        // hooked process, so the value is kept in memory rather than written back.
+        if (mode == NoiseControlMode.NOISE_CANCELLATION.toUiStatus() ||
+            mode == NoiseControlMode.ADAPTIVE.toUiStatus() ||
+            mode == NoiseControlMode.NOISE_CANCELLATION_SMART.toUiStatus()
+        ) {
+            lastAncStrength = mode
+            lastAncStrengthLoaded = true
+        }
         val ctx = context ?: return
         listOf(BuildConfig.APPLICATION_ID, "com.android.settings", "com.milink.service").forEach { targetPackage ->
             ctx.sendBroadcast(Intent(OppoPodsAction.ACTION_PODS_ANC_CHANGED).apply {

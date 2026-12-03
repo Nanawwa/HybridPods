@@ -60,6 +60,8 @@ object VirtualDeviceSession {
     private var currentLc3Enabled = false
     private var currentLdacEnabled = false
     private var currentDualConnectionEnabled = false
+    private var currentGameModeEnabled = false
+    private var currentHiResEnabled = false
     private var currentSpatialAudioMode = 0
     private var currentTransparencyVocalEnhancement = false
     private var currentEqPreset = -1
@@ -130,6 +132,8 @@ object VirtualDeviceSession {
             OppoPodsAction.ACTION_PODS_UI_CLOSED -> Unit
             OppoPodsAction.ACTION_REFRESH_STATUS -> emitAllState()
             OppoPodsAction.ACTION_ANC_SELECT -> setAncMode(intent.getIntExtra("status", currentAnc))
+            OppoPodsAction.ACTION_GAME_MODE_SET -> setGameMode(intent.getBooleanExtra("enabled", false))
+            OppoPodsAction.ACTION_HI_RES_SET -> setHiRes(intent.getBooleanExtra("enabled", false))
             OppoPodsAction.ACTION_TRANSPARENCY_VOCAL_ENHANCEMENT_SET ->
                 setTransparencyVocal(intent.getBooleanExtra("enabled", false))
 
@@ -203,27 +207,13 @@ object VirtualDeviceSession {
         currentLc3Enabled = false
         currentLdacEnabled = false
         currentDualConnectionEnabled = false
+        currentGameModeEnabled = false
+        currentHiResEnabled = false
         currentSpatialAudioMode = 0
         currentTransparencyVocalEnhancement = false
         currentEqPreset = -1
         currentWearStatus = WearStatus(left = WearState.WEARING, right = WearState.WEARING, case = null)
-        currentBatteryParams = when (capabilities.batteryForm) {
-            BatteryForm.SINGLE_DEVICE -> BatteryParams(
-                left = PodParams(battery = 88, isCharging = false, isConnected = true),
-                right = null,
-                case = PodParams(battery = 91, isCharging = true, isConnected = true),
-            )
-            BatteryForm.TWS_TWO_WAY -> BatteryParams(
-                left = PodParams(battery = 88, isCharging = false, isConnected = true),
-                right = PodParams(battery = 76, isCharging = false, isConnected = true),
-                case = null,
-            )
-            else -> BatteryParams(
-                left = PodParams(battery = 88, isCharging = false, isConnected = true),
-                right = PodParams(battery = 76, isCharging = false, isConnected = true),
-                case = PodParams(battery = 91, isCharging = true, isConnected = true),
-            )
-        }
+        currentBatteryParams = SimulatedBatteryFixtures.forForm(capabilities.batteryForm)
     }
 
     private fun commandTable(): GaiaCommandTable? = profile?.commandTable
@@ -243,6 +233,8 @@ object VirtualDeviceSession {
         emitLc3()
         emitLdac()
         emitDualConnection()
+        emitGameMode()
+        emitHiRes()
         emitBattery()
     }
 
@@ -403,6 +395,20 @@ object VirtualDeviceSession {
         emitDualConnection()
     }
 
+    private fun setGameMode(enabled: Boolean) {
+        currentGameModeEnabled = enabled
+        send(Intent(OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED)) {
+            putExtra("enabled", currentGameModeEnabled)
+        }
+    }
+
+    private fun setHiRes(enabled: Boolean) {
+        currentHiResEnabled = enabled
+        send(Intent(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED)) {
+            putExtra("enabled", currentHiResEnabled)
+        }
+    }
+
     private fun setEqPreset(preset: Int) {
         // DeviceSession intentionally treats EQ as a no-op today; keep the same behaviour but still
         // reflect the value locally so the UI can be exercised.
@@ -530,6 +536,18 @@ object VirtualDeviceSession {
         send(Intent(OppoPodsAction.ACTION_DUAL_CONNECTION_CHANGED)) {
             putExtra("address", activeDevice?.address ?: "")
             putExtra("enabled", currentDualConnectionEnabled)
+        }
+    }
+
+    private fun emitGameMode() {
+        send(Intent(OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED)) {
+            putExtra("enabled", currentGameModeEnabled)
+        }
+    }
+
+    private fun emitHiRes() {
+        send(Intent(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED)) {
+            putExtra("enabled", currentHiResEnabled)
         }
     }
 

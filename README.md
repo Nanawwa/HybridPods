@@ -124,10 +124,12 @@ OPPO 那条走 OPOv1，各做一个模块，装了两个就会互相抢控制通
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
 ./gradlew assembleDebug          # 产出 app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest      # 192 个单元测试
+./gradlew testDebugUnitTest      # run the complete unit-test suite
+./gradlew assembleDebug          # build a locally installable debug APK
+./gradlew assembleRelease       # build the optimized release variant
 ```
 
-环境：AGP 9.5.3 · Gradle 9.6.1 · Kotlin 2.4.21 · JDK 25 · compileSdk 37 · minSdk 35 · LSPosed API 102.0.0
+环境：AGP 9.5.3 · Gradle 9.6.1 · Kotlin 2.4.21 · JDK 25 · compileSdk 37 · minSdk 35 · LSPosed API 102.0.0。CI 使用 JDK 25，并在每次推送和 Pull Request 上运行单元测试及 Debug 构建。
 
 ## 仓库导航
 
