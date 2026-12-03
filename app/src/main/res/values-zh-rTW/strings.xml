@@ -194,4 +194,5 @@
     <string name="peq_reading">正在讀取裝置曲線…</string>
     <string name="peq_no_response">裝置沒有回應，可能不支援參數等化。</string>
     <string name="peq_unsupported">此裝置不支援參數等化</string>
+    <string name="batt_whole_device">電量</string>
 </resources>

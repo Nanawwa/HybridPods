@@ -66,7 +66,7 @@ fun PodStatus(
                     ?: batteryParams.case?.takeIf { it.isConnected }
                     ?: batteryParams.left ?: batteryParams.case
                 BatteryColumn(
-                    label = stringResource(R.string.pod_case),
+                    label = stringResource(R.string.batt_whole_device),
                     pod = whole,
                     wearState = null,
                     modifier = Modifier.weight(1f),

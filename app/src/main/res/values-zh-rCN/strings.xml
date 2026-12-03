@@ -517,4 +517,5 @@
     <string name="peq_reading">正在读取设备曲线…</string>
     <string name="peq_no_response">设备没有响应，可能不支持参数均衡。</string>
     <string name="peq_unsupported">此设备不支持参数均衡</string>
+    <string name="batt_whole_device">电量</string>
 </resources>

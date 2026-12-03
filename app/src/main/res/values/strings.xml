@@ -518,4 +518,5 @@
     <string name="peq_reading">Reading the device curve…</string>
     <string name="peq_no_response">The device did not answer. It may not support parametric EQ.</string>
     <string name="peq_unsupported">This device does not support parametric EQ</string>
+    <string name="batt_whole_device">Battery</string>
 </resources>
