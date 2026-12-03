@@ -11,7 +11,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -43,6 +42,10 @@ object MiBluetoothToastHook : HookContext() {
         val activeAddresses = HashSet<String>()
         val restoreHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val restoreRunnables = HashMap<String, Runnable>()
+        // Last applied value of the quick-actions switch; a config change that flips it
+        // has to republish the visible card, otherwise the buttons stay stale until the
+        // next battery packet.
+        var lastQuickActions = ConfigManager.current().focusNotificationQuickActions
 
         fun deleteIntent(context: Context, bluetoothDevice: BluetoothDevice): PendingIntent? {
             val intent = Intent("com.android.bluetooth.headset.notification.cancle")
@@ -65,6 +68,9 @@ object MiBluetoothToastHook : HookContext() {
                 Log.e("HybridPods", "createPodsNotification: btDevice null")
                 return
             }
+            // Record what this card was actually built with so ACTION_CONFIG_CHANGED can
+            // tell a real flip of the switch from a config push that left it alone.
+            lastQuickActions = showQuickActions
             try {
                 val address: String = bluetoothDevice.address
                 activeAddresses.add(address)
@@ -257,6 +263,16 @@ object MiBluetoothToastHook : HookContext() {
                                 action = createAction("key_anc_cycle", ancAction)
                                 actionTitle = ancLabel
                             }
+                            addActionInfo {
+                                val disconnectLabel = moduleContext.getString(R.string.notification_btn_disconnect)
+                                val disconnectAction = Notification.Action.Builder(
+                                    Icon.createWithResource(context, android.R.drawable.ic_delete),
+                                    disconnectLabel,
+                                    PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
+                                ).build()
+                                action = createAction("key_quick_disconnect", disconnectAction)
+                                actionTitle = disconnectLabel
+                            }
                         }
                     }
                 }
@@ -278,7 +294,20 @@ object MiBluetoothToastHook : HookContext() {
                         .setContentIntent(pendingIntent)
                         .setDeleteIntent(deleteIntent(context, bluetoothDevice))
                         .setColor(context.getColor(system_notification_accent_color))
-                        .apply { focusExtras?.let { addExtras(it) } }
+                        .apply {
+                            // Fallback row for ROMs that drop the focus card's textButton
+                            // row: the same disconnect action as a plain notification action.
+                            if (showQuickActions) {
+                                addAction(
+                                    Notification.Action.Builder(
+                                        Icon.createWithResource(context, android.R.drawable.ic_delete),
+                                        moduleContext.getString(R.string.notification_btn_disconnect),
+                                        PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592),
+                                    ).build()
+                                )
+                            }
+                            focusExtras?.let { addExtras(it) }
+                        }
                         .setVisibility(Notification.VISIBILITY_PUBLIC)
                         .build()
                 )
@@ -376,6 +405,18 @@ object MiBluetoothToastHook : HookContext() {
                         val device = p1.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
                         cancelNotification(device, receiverCtx)
                     }
+                    OppoPodsAction.ACTION_CONFIG_CHANGED -> {
+                        val config = ConfigManager.refreshFromPrefs(prefs)
+                        // Only the quick-actions switch needs a republish here: it changes
+                        // the card's own button row. Every other setting is picked up by
+                        // the next battery update, exactly as before.
+                        if (config.focusNotification && config.focusNotificationQuickActions != lastQuickActions) {
+                            lastQuickActions = config.focusNotificationQuickActions
+                            notificationCache.values.toList().forEach { (device, params) ->
+                                createPodsNotification(device, receiverCtx, params, lastQuickActions)
+                            }
+                        }
+                    }
                     OppoPodsAction.ACTION_PODS_ANC_CHANGED -> {
                         localAncMode = p1.getIntExtra("status", 1)
                     }
@@ -419,6 +460,7 @@ object MiBluetoothToastHook : HookContext() {
                 addAction("com.android.bluetooth.headset.notification.cancle")
                 addAction(OppoPodsAction.ACTION_CYCLE_ANC)
                 addAction(OppoPodsAction.ACTION_PODS_ANC_CHANGED)
+                addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
             }
             runCatching {
                 ctx.registerReceiver(bridgeReceiver, filter, Context.RECEIVER_EXPORTED)
